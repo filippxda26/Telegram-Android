@@ -281,6 +281,7 @@
     <string name="ModFilterDoesNotMatch">Текст разрешён.</string>
     <string name="ModFilterHidden">Сообщение скрыто · Восстановить</string>
     <string name="ModUpdates">Обновления</string>
+    <string name="ModAppName">Sloy</string>
     <string name="ModUpdateCheck">Проверить обновления</string>
     <string name="ModUpdateAutoCheck">Проверять автоматически</string>
     <string name="ModUpdateAutoDownload">Загружать автоматически</string>

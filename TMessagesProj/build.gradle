@@ -158,6 +158,13 @@ android {
 
     defaultConfig {
         minSdk 23
+        def customApiId = providers.environmentVariable('TELEGRAM_API_ID').getOrElse('0')
+        def customApiHash = providers.environmentVariable('TELEGRAM_API_HASH').getOrElse('')
+        if (!(customApiId ==~ /[0-9]{1,10}/) || !(customApiHash ==~ /([A-Fa-f0-9]{32})?/)) {
+            throw new GradleException('Invalid Telegram API credentials')
+        }
+        buildConfigField 'int', 'PROJECT_API_ID', Integer.parseInt(customApiId).toString()
+        buildConfigField 'String', 'PROJECT_API_HASH', '"' + customApiHash + '"'
         def modUpdateKey = providers.gradleProperty('modUpdatePublicKey').getOrElse('')
         if (!(modUpdateKey ==~ /[A-Za-z0-9+\/=]*/)) {
             throw new GradleException('modUpdatePublicKey must be an unwrapped base64 public key')

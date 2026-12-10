@@ -27,7 +27,7 @@ android {
     compileSdk 36
     buildToolsVersion '36.0.0'
 
-    defaultConfig.applicationId = APP_PACKAGE
+    defaultConfig.applicationId = 'io.github.filippxda26.sloy'
 
 
     lint {
@@ -55,10 +55,13 @@ android {
         }
 
         release {
-            storeFile file("../TMessagesProj/config/release.keystore")
-            storePassword RELEASE_STORE_PASSWORD
-            keyAlias RELEASE_KEY_ALIAS
-            keyPassword RELEASE_KEY_PASSWORD
+            def projectStore = providers.environmentVariable('MOD_ANDROID_KEYSTORE_FILE').orNull
+            if (projectStore != null) {
+                storeFile file(projectStore)
+                storePassword providers.environmentVariable('ANDROID_KEYSTORE_PASSWORD').orNull
+                keyAlias providers.environmentVariable('ANDROID_KEY_ALIAS').orNull
+                keyPassword providers.environmentVariable('ANDROID_KEY_PASSWORD').orNull
+            }
         }
     }
 
@@ -73,7 +76,7 @@ android {
             debuggable true
             jniDebuggable true
             signingConfig signingConfigs.debug
-            applicationIdSuffix ".web"
+            applicationIdSuffix ".web.dev"
             minifyEnabled false
             multiDexEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
@@ -113,12 +116,13 @@ android {
         }
     }
 
-    defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE)
+    defaultConfig.versionCode = providers.gradleProperty('modBaseVersionCode')
+            .map { Integer.parseInt(it) }.getOrElse(Integer.parseInt(APP_VERSION_CODE))
 
     defaultConfig {
         minSdk 23
         targetSdk 36
-        versionName APP_VERSION_NAME
+        versionName providers.gradleProperty('modVersionName').getOrElse(APP_VERSION_NAME)
         ndkVersion "27.2.12479018"
 
         multiDexEnabled true
@@ -150,3 +154,16 @@ telegramApp {
 }
 
 apply plugin: 'com.google.gms.google-services'
+
+tasks.configureEach {
+    if (name == 'preAfatStandaloneBuild') {
+        doFirst {
+            def required = ['MOD_ANDROID_KEYSTORE_FILE', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS',
+                    'ANDROID_KEY_PASSWORD', 'TELEGRAM_API_ID', 'TELEGRAM_API_HASH']
+            if (required.any { !providers.environmentVariable(it).isPresent() } ||
+                    !providers.gradleProperty('modUpdatePublicKey').isPresent()) {
+                throw new GradleException('Standalone release signing and API configuration are required')
+            }
+        }
+    }
+}

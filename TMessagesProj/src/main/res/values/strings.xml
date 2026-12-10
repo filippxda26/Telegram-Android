@@ -12193,6 +12193,7 @@
     <string name="ModFilterDoesNotMatch">This text is allowed.</string>
     <string name="ModFilterHidden">Message hidden · Restore</string>
     <string name="ModUpdates">Updates</string>
+    <string name="ModAppName">Sloy</string>
     <string name="ModUpdateCheck">Check for updates</string>
     <string name="ModUpdateAutoCheck">Check automatically</string>
     <string name="ModUpdateAutoDownload">Download automatically</string>

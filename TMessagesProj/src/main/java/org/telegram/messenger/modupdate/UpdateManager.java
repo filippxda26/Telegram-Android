@@ -149,7 +149,13 @@ public final class UpdateManager {
         }
         UpdateDownloader downloader = new UpdateDownloader(activity, preferences);
         UpdateDialog dialog = new UpdateDialog(activity, preferences, downloader, update);
-        activeDialog = dialog.show(!manual && preferences.getBoolean("auto_download", false));
+        AlertDialog shown = dialog.show(!manual && preferences.getBoolean("auto_download", false));
+        activeDialog = shown;
+        shown.setOnDismissListener(ignored -> {
+            if (activeDialog == shown) {
+                activeDialog = null;
+            }
+        });
     }
 
     private static boolean valid(Activity activity) {

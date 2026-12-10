@@ -1,0 +1,158 @@
+name: Signed Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Mod revision for this upstream version
+        required: true
+        type: number
+      changelog:
+        description: Release notes shown in the app
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-stable-release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.repository == 'filippxda26/Telegram-Android' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: checks
+    if: github.repository == 'filippxda26/Telegram-Android' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+      - name: Validate release settings
+        env:
+          MOD_REVISION: ${{ inputs.revision }}
+          ANDROID_CERTIFICATE_SHA256: ${{ vars.ANDROID_CERTIFICATE_SHA256 }}
+          MOD_UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_MANIFEST_PUBLIC_KEY }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          [[ "$MOD_REVISION" =~ ^[1-9][0-9]?$ ]]
+          [[ "$ANDROID_CERTIFICATE_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+          [[ "$MOD_UPDATE_PUBLIC_KEY" =~ ^[a-zA-Z0-9+/=]+$ ]]
+          [[ "$TELEGRAM_API_ID" =~ ^[1-9][0-9]{0,9}$ ]]
+          [[ "$TELEGRAM_API_HASH" =~ ^[a-fA-F0-9]{32}$ ]]
+          [[ -n "$CHANGELOG" ]]
+          version=$(sed -n 's/^APP_VERSION_NAME=//p' gradle.properties | tr -d '\r')
+          code=$(sed -n 's/^APP_VERSION_CODE=//p' gradle.properties | tr -d '\r')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[0-9]{1,6}$ ]]
+          base=$(( code * 100 + MOD_REVISION ))
+          printf 'UPSTREAM_VERSION=%s\nMOD_BASE_CODE=%s\n' "$version" "$base" >> "$GITHUB_ENV"
+      - name: Fetch dependencies
+        run: |
+          git submodule update --init --recursive --depth 1 --jobs 8
+          sdkmanager 'platform-tools' 'build-tools;36.0.0' 'platforms;android-36' 'ndk;27.2.12479018' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Build and verify signed APK
+        env:
+          MOD_REVISION: ${{ inputs.revision }}
+          MOD_UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_MANIFEST_PUBLIC_KEY }}
+          ANDROID_CERTIFICATE_SHA256: ${{ vars.ANDROID_CERTIFICATE_SHA256 }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_GOOGLE_SERVICES_JSON_BASE64" ]]
+          [[ -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]
+          export MOD_ANDROID_KEYSTORE_FILE
+          MOD_ANDROID_KEYSTORE_FILE=$(mktemp "$RUNNER_TEMP/sloy-keystore.XXXXXX")
+          trap 'rm -f -- "$MOD_ANDROID_KEYSTORE_FILE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$MOD_ANDROID_KEYSTORE_FILE"
+          printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > TMessagesProj_AppStandalone/google-services.json
+          unset ANDROID_KEYSTORE_BASE64 ANDROID_GOOGLE_SERVICES_JSON_BASE64
+          bash ./gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatStandalone \
+            "-PmodUpdatePublicKey=$MOD_UPDATE_PUBLIC_KEY" "-PmodBaseVersionCode=$MOD_BASE_CODE" \
+            "-PmodVersionName=$UPSTREAM_VERSION-mod.$MOD_REVISION"
+          apk=TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk
+          android_tools="$ANDROID_HOME/build-tools/36.0.0"
+          certificate=$("$android_tools/apksigner" verify --print-certs "$apk")
+          grep -Fxi "Signer #1 certificate SHA-256 digest: $ANDROID_CERTIFICATE_SHA256" <<< "$certificate"
+          ! grep -Fq 'Signer #2 certificate' <<< "$certificate"
+          code=$(( MOD_BASE_CODE * 10 + 9 ))
+          badging=$("$android_tools/aapt2" dump badging "$apk")
+          grep -F "package: name='io.github.filippxda26.sloy.web' versionCode='$code' versionName='$UPSTREAM_VERSION-mod.$MOD_REVISION'" <<< "$badging"
+          grep -Fx "minSdkVersion:'23'" <<< "$badging"
+          mkdir release-assets
+          cp "$apk" release-assets/sloy.apk
+          printf 'RELEASE_CODE=%s\n' "$code" >> "$GITHUB_ENV"
+      - name: Sign release manifest with the separate project key
+        env:
+          UPDATE_MANIFEST_PRIVATE_KEY: ${{ secrets.UPDATE_MANIFEST_PRIVATE_KEY }}
+          MOD_UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_MANIFEST_PUBLIC_KEY }}
+          MOD_REVISION: ${{ inputs.revision }}
+          CHANGELOG: ${{ inputs.changelog }}
+        run: node mod-release/android-release.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-android-release
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed-android-release
+          path: release-assets
+      - name: Publish complete release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum --check SHA256SUMS.txt
+          tag=$(jq -er .version update.json)
+          code=$(jq -er .versionCode update.json)
+          latest_response=$(mktemp "$RUNNER_TEMP/latest-release.XXXXXX")
+          if gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$latest_response"; then
+            latest=$(jq -er .tag_name "$latest_response")
+            gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern update.json --output "$RUNNER_TEMP/previous-update.json"
+            previous=$(jq -er .versionCode "$RUNNER_TEMP/previous-update.json")
+            (( code > previous ))
+          else
+            [[ $(jq -r .status "$latest_response") == 404 ]]
+          fi
+          jq -er .changelog update.json > "$RUNNER_TEMP/sloy-changelog.txt"
+          gh release create "$tag" sloy.apk update.json update.json.sig SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "$tag" --notes-file "$RUNNER_TEMP/sloy-changelog.txt"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

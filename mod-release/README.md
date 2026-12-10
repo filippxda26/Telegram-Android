@@ -1,0 +1,56 @@
+# Подпись и выпуск Android
+
+Релизный пакет Sloy использует идентификатор `io.github.filippxda26.sloy.web`. Отладочная сборка использует `io.github.filippxda26.sloy.web.dev`. Первый релиз закрепляет идентификатор пакета и сертификат APK. Сохраните оба для следующих версий, чтобы Android устанавливал обновления поверх приложения и сохранял его данные.
+
+## Постоянный Keystore
+
+Запустите `keytool` из JDK в закрытой папке вне любого Git-репозитория. Придумайте длинный уникальный пароль. При запросе пароля ключа используйте тот же пароль, что и у хранилища PKCS#12.
+
+```powershell
+keytool -genkeypair -v -keystore sloy-release.p12 -storetype PKCS12 -alias sloy-release -keyalg RSA -keysize 3072 -sigalg SHA256withRSA -validity 10000
+keytool -list -v -keystore sloy-release.p12 -alias sloy-release
+```
+
+Сохраните зашифрованную резервную копию `sloy-release.p12` и пароль отдельно. Из вывода `keytool -list` возьмите отпечаток **SHA256** сертификата. Удалите двоеточия и запишите полученные 64 символа в переменную GitHub Actions `ANDROID_CERTIFICATE_SHA256` репозитория Android.
+
+Для загрузки самого хранилища в GitHub Secret передайте Base64 по стандартному вводу. Base64 служит форматом передачи файла.
+
+```powershell
+$keystorePath = (Resolve-Path -LiteralPath 'sloy-release.p12').Path
+[Convert]::ToBase64String([IO.File]::ReadAllBytes($keystorePath)) | gh secret set ANDROID_KEYSTORE_BASE64 --repo filippxda26/Telegram-Android
+gh secret set ANDROID_KEYSTORE_PASSWORD --repo filippxda26/Telegram-Android
+gh secret set ANDROID_KEY_ALIAS --repo filippxda26/Telegram-Android
+gh secret set ANDROID_KEY_PASSWORD --repo filippxda26/Telegram-Android
+```
+
+Вводите значения по запросу `gh`. Алиас из примера — `sloy-release`. Эти секреты также можно создать в **Settings → Secrets and variables → Actions → Secrets**.
+
+Запишите в GitHub Secrets собственные `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` из [API development tools](https://my.telegram.org/). Для релизного Android-пакета создайте приложение Firebase с идентификатором `io.github.filippxda26.sloy.web`. Передайте его конфигурацию тем же способом.
+
+```powershell
+$firebasePath = (Resolve-Path -LiteralPath 'google-services.json').Path
+[Convert]::ToBase64String([IO.File]::ReadAllBytes($firebasePath)) | gh secret set ANDROID_GOOGLE_SERVICES_JSON_BASE64 --repo filippxda26/Telegram-Android
+```
+
+## Отдельный ключ подписи манифеста
+
+Создайте зашифрованный закрытый ключ RSA для манифеста и сохраните его резервную копию. Этот ключ используется только для `update.json`.
+
+```powershell
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -aes-256-cbc -out sloy-manifest-private.pem
+openssl pkey -in sloy-manifest-private.pem -pubout -outform DER -out sloy-manifest-public.der
+openssl pkey -in sloy-manifest-private.pem | gh secret set UPDATE_MANIFEST_PRIVATE_KEY --repo filippxda26/Telegram-Android
+$publicKeyPath = (Resolve-Path -LiteralPath 'sloy-manifest-public.der').Path
+[Convert]::ToBase64String([IO.File]::ReadAllBytes($publicKeyPath)) | gh variable set UPDATE_MANIFEST_PUBLIC_KEY --repo filippxda26/Telegram-Android
+```
+
+OpenSSL запрашивает пароль при чтении зашифрованного файла. Закрытая часть передаётся по каналу прямо в GitHub Secret. Клиент получает только открытый ключ. Храните закрытые файлы и пароли в своём защищённом хранилище вне репозитория.
+
+## GitHub Actions
+
+- **Mod checks** проверяет фильтр и создание подписанного манифеста.
+- **Android validation build** собирает тестовый APK и проверяет чтение подписанного манифеста. Тестовая сборка использует отдельный идентификатор.
+- **Integrate stable upstream** сверяет версию из опубликованного APK Telegram с официальным исходным кодом, интегрирует её в `integration` и запускает валидацию. Часовое расписание запускается с ветки по умолчанию после переноса workflow в неё и включения расписаний в настройках форка.
+- **Signed Android release** запускается вручную из `main` после её подготовки. Сценарий проверяет собственный сертификат APK, совпадение ключей манифеста и рост `versionCode`. APK, `update.json`, `update.json.sig` и `SHA256SUMS.txt` загружаются в черновик, затем сценарий публикует комплект.
+
+Подпись манифеста выполняется алгоритмом RSA PKCS#1 v1.5 с SHA-256 по точным байтам `update.json`. Клиент проверяет подпись до чтения URL, а перед установкой проверяет размер, SHA-256, идентификатор приложения, номер версии, ABI и совпадение сертификата с установленной сборкой.
