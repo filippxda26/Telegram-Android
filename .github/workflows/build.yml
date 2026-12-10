@@ -41,5 +41,8 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
       - name: Install Android SDK packages
         run: sdkmanager 'build-tools;36.0.0' 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
-      - name: Compile Android client
-        run: bash ./gradlew --no-daemon :TMessagesProj_AppStandalone:compileAfatDebugJavaWithJavac
+      - name: Assemble and verify validation APK
+        run: |
+          bash ./gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatDebug
+          apk=TMessagesProj_AppStandalone/build/outputs/apk/afat/debug/app.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
