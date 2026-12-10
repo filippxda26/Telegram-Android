@@ -1,0 +1,37 @@
+name: Mod checks
+
+on:
+  pull_request:
+    branches: [main, integration]
+  push:
+    branches: [main, integration]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: node --test mod-release/manifest.test.mjs
+      - name: Run message filter tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/filter-test"
+          curl --fail --silent --show-error --location \
+            https://repo.maven.apache.org/maven2/com/google/re2j/re2j/1.8/re2j-1.8.jar \
+            --output "$RUNNER_TEMP/filter-test/re2j.jar"
+          javac -encoding UTF-8 -cp "$RUNNER_TEMP/filter-test/re2j.jar" -d "$RUNNER_TEMP/filter-test" \
+            TMessagesProj/src/main/java/org/telegram/messenger/messagefilter/MessageFilterEngine.java \
+            mod-tests/MessageFilterEngineTest.java
+          java -cp "$RUNNER_TEMP/filter-test:$RUNNER_TEMP/filter-test/re2j.jar" MessageFilterEngineTest

@@ -180,6 +180,7 @@ import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.SendMessageChatArguments;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.messagefilter.FilterSettings;
 import org.telegram.messenger.MessagePreviewParams;
 import org.telegram.messenger.MessageSuggestionParams;
 import org.telegram.messenger.MessagesController;
@@ -17102,6 +17103,9 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
             }
+            if (view instanceof FilteredMessageCell) {
+                messageObject = ((FilteredMessageCell) view).message;
+            }
             if (chatMode != MODE_SCHEDULED && messageObject != null) {
                 int id = messageObject.getId();
                 if (
@@ -31342,6 +31346,13 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        if (chatAdapter != null && getContext() != null) {
+            int revision = messageFilterSettings().revision();
+            if (appliedMessageFilterRevision != revision) {
+                appliedMessageFilterRevision = revision;
+                chatAdapter.notifyDataSetChanged();
+            }
+        }
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
@@ -38562,6 +38573,7 @@ public class ChatActivity extends BaseFragment implements
     private boolean hasSendingMessagesInBotForum;
 
     public class ChatActivityAdapter extends RecyclerAnimationScrollHelper.AnimatableAdapter {
+        private static final int TYPE_LOCALLY_FILTERED = 101;
 
         private Context mContext;
         private boolean isBot;
@@ -38796,7 +38808,9 @@ public class ChatActivity extends BaseFragment implements
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
             View view = null;
-            if (viewType == 0) {
+            if (viewType == TYPE_LOCALLY_FILTERED) {
+                view = new FilteredMessageCell(mContext);
+            } else if (viewType == 0) {
                 view = new ChatMessageCell(mContext, currentAccount, true, sharedResources, themeDelegate);
                 ChatMessageCell chatMessageCell = (ChatMessageCell) view;
                 chatMessageCell.setResourcesProvider(themeDelegate);
@@ -39266,7 +39280,9 @@ public class ChatActivity extends BaseFragment implements
                 MessageObject message = messages.get(position - messagesStartRow);
                 View view = holder.itemView;
 
-                if (view instanceof ChatMessageCell) {
+                if (view instanceof FilteredMessageCell) {
+                    ((FilteredMessageCell) view).message = message;
+                } else if (view instanceof ChatMessageCell) {
                     final ChatMessageCell messageCell = (ChatMessageCell) view;
                     MessageObject.GroupedMessages groupedMessages = getValidGroupedMessage(message);
                     messageCell.isChat = currentChat != null || UserObject.isUserSelf(currentUser) || UserObject.isReplyUser(currentUser) || (chatMode == MODE_SEARCH);
@@ -39815,7 +39831,15 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     messages = ChatActivity.this.messages;
                 }
-                return messages.get(position - messagesStartRow).contentType;
+                MessageObject message = messages.get(position - messagesStartRow);
+                if (chatMode == MODE_DEFAULT && message.contentType == 0 && currentEncryptedChat == null
+                        && message.messageOwner != null && message.getGroupId() == 0 && !message.isSponsored()
+                        && !message.needDrawBluredPreview() && getContext() != null
+                        && messageFilterSettings().hides(message.getDialogId(), message.getId(),
+                                message.messageOwner.date, message.messageOwner.message)) {
+                    return TYPE_LOCALLY_FILTERED;
+                }
+                return message.contentType;
             } else if (position == botInfoRow) {
                 return 3;
             } else if (position == userInfoRow) {
@@ -40247,6 +40271,34 @@ public class ChatActivity extends BaseFragment implements
     }
 
     boolean searchWas;
+    private int appliedMessageFilterRevision = -1;
+
+    private FilterSettings messageFilterSettings() {
+        return FilterSettings.forUser(getContext(), getUserConfig().getClientUserId());
+    }
+
+    private final class FilteredMessageCell extends TextView {
+        private MessageObject message;
+
+        FilteredMessageCell(Context context) {
+            super(context);
+            setText(R.string.ModFilterHidden);
+            setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueText));
+            setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            setGravity(Gravity.CENTER);
+            setPadding(dp(16), dp(12), dp(16), dp(12));
+            setOnClickListener(v -> {
+                if (message != null) {
+                    messageFilterSettings().restore(message.getDialogId(), message.getId());
+                    int row = chatListView.getChildAdapterPosition(this);
+                    if (row != RecyclerView.NO_POSITION) {
+                        chatAdapter.notifyItemChanged(row);
+                    }
+                }
+            });
+        }
+    }
+
     private class SearchItemListener extends ActionBarMenuItem.ActionBarMenuItemSearchListener {
 
         @Override

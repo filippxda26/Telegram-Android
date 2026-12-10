@@ -46,6 +46,7 @@ configurations.all {
 }
 
 dependencies {
+    implementation 'com.google.re2j:re2j:1.8'
     testImplementation 'junit:junit:4.13.2'
     implementation 'androidx.core:core:1.16.0'
     // Used directly (MutableIntList etc.). Since AGP 9 the compile classpath is no longer aligned

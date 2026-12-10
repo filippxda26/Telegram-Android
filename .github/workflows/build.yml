@@ -1,0 +1,45 @@
+name: Android validation build
+
+on:
+  push:
+    branches: [integration]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'TMessagesProj/**'
+      - 'TMessagesProj_AppStandalone/**'
+      - '**.gradle'
+      - '**.properties'
+      - 'buildSrc/**'
+      - '.gitmodules'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - name: Fetch upstream build dependencies
+        run: git submodule update --init --recursive --depth 1 --jobs 8
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: Install Android SDK packages
+        run: sdkmanager 'build-tools;36.0.0' 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - name: Compile Android client
+        run: bash ./gradlew --no-daemon :TMessagesProj_AppStandalone:compileAfatDebugJavaWithJavac

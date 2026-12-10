@@ -12175,4 +12175,21 @@
     <string name="AdsInfoCompactLaunchTitle">Easy to Launch</string>
     <string name="AdsInfoCompactLaunchText">Anyone can launch ads — even with minimal budgets.</string>
     <string name="AdsInfoCompactButton">Launch your Ad</string>
+    <string name="ModMessageFilter">Message filtering</string>
+    <string name="ModFilterEnabled">Enable filtering</string>
+    <string name="ModFilterChats">Choose a chat</string>
+    <string name="ModFilterRules">Words, phrases and expressions</string>
+    <string name="ModFilterExceptions">Exceptions</string>
+    <string name="ModFilterPreview">Preview rules</string>
+    <string name="ModFilterAddChat">Filter messages in this chat</string>
+    <string name="ModFilterRemoveChat">Stop filtering this chat</string>
+    <string name="ModFilterHistory">Include available history</string>
+    <string name="ModFilterNewOnly">Filter new messages only</string>
+    <string name="ModFilterRuleHint">One rule per line. Start regular expressions with ~.</string>
+    <string name="ModFilterInvalidRule">Check the expression. Enter up to 100 rules, with 256 characters per rule.</string>
+    <string name="ModFilterPreviewInput">Enter sample text</string>
+    <string name="ModFilterTest">Test</string>
+    <string name="ModFilterMatches">This text matches the filter.</string>
+    <string name="ModFilterDoesNotMatch">This text is allowed.</string>
+    <string name="ModFilterHidden">Message hidden · Restore</string>
 </resources>

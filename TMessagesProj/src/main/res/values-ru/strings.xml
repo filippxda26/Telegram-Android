@@ -263,4 +263,21 @@
     <string name="RemindTodayAt">\'Отправить сегодня в\' HH:mm</string>
     <string name="RemindDayAt">\'Отправить\' d MMM \'в\' HH:mm</string>
     <string name="RemindDayYearAt">\'Напомнить\' d MMM yyyy \'в\' HH:mm</string>
+    <string name="ModMessageFilter">Фильтрация сообщений</string>
+    <string name="ModFilterEnabled">Включить фильтрацию</string>
+    <string name="ModFilterChats">Выбрать чат</string>
+    <string name="ModFilterRules">Слова, фразы и выражения</string>
+    <string name="ModFilterExceptions">Исключения</string>
+    <string name="ModFilterPreview">Предварительный просмотр</string>
+    <string name="ModFilterAddChat">Фильтровать сообщения в этом чате</string>
+    <string name="ModFilterRemoveChat">Отключить фильтр в этом чате</string>
+    <string name="ModFilterHistory">Проверить доступную историю</string>
+    <string name="ModFilterNewOnly">Фильтровать только новые сообщения</string>
+    <string name="ModFilterRuleHint">По одному правилу на строку. Перед регулярным выражением поставьте ~.</string>
+    <string name="ModFilterInvalidRule">Проверьте выражение. Допустимо до 100 правил по 256 символов.</string>
+    <string name="ModFilterPreviewInput">Введите пример текста</string>
+    <string name="ModFilterTest">Проверить</string>
+    <string name="ModFilterMatches">Текст соответствует фильтру.</string>
+    <string name="ModFilterDoesNotMatch">Текст разрешён.</string>
+    <string name="ModFilterHidden">Сообщение скрыто · Восстановить</string>
 </resources>
