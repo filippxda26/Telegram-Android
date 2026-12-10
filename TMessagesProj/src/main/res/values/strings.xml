@@ -12192,4 +12192,23 @@
     <string name="ModFilterMatches">This text matches the filter.</string>
     <string name="ModFilterDoesNotMatch">This text is allowed.</string>
     <string name="ModFilterHidden">Message hidden · Restore</string>
+    <string name="ModUpdates">Updates</string>
+    <string name="ModUpdateCheck">Check for updates</string>
+    <string name="ModUpdateAutoCheck">Check automatically</string>
+    <string name="ModUpdateAutoDownload">Download automatically</string>
+    <string name="ModUpdateWifiOnly">Download over Wi-Fi only</string>
+    <string name="ModUpdateClear">Remove the downloaded installer</string>
+    <string name="ModUpdateNotConfigured">This build has no project update key.</string>
+    <string name="ModUpdateUnavailable">Updates are temporarily unavailable. Check your connection and try again.</string>
+    <string name="ModUpdateVerifyFailed">The authenticity or compatibility of the update could not be verified.</string>
+    <string name="ModUpdateAvailable">Update available</string>
+    <string name="ModUpdateDownload">Update</string>
+    <string name="ModUpdateLater">Later</string>
+    <string name="ModUpdateMinimize">Minimize</string>
+    <string name="ModUpdateNoSpace">There is not enough storage space for the update.</string>
+    <string name="ModUpdateDownloadFailed">The update could not be downloaded. Try again.</string>
+    <string name="ModUpdateVerifying">Verifying the update…</string>
+    <string name="ModUpdateReady">The update is ready to install.</string>
+    <string name="ModUpdateInstall">Install</string>
+    <string name="ModUpdateInstallFailed">Android could not open the installer.</string>
 </resources>

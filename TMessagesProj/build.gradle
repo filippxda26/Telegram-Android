@@ -158,6 +158,11 @@ android {
 
     defaultConfig {
         minSdk 23
+        def modUpdateKey = providers.gradleProperty('modUpdatePublicKey').getOrElse('')
+        if (!(modUpdateKey ==~ /[A-Za-z0-9+\/=]*/)) {
+            throw new GradleException('modUpdatePublicKey must be an unwrapped base64 public key')
+        }
+        buildConfigField 'String', 'MOD_UPDATE_PUBLIC_KEY', '"' + modUpdateKey + '"'
 
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
 

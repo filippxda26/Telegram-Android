@@ -44,6 +44,17 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
       - name: Install Android SDK packages
         run: sdkmanager 'platform-tools' 'build-tools;36.0.0' 'platforms;android-36' 'ndk;27.2.12479018' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Verify the Android manifest reader
+        run: |
+          mkdir -p "$RUNNER_TEMP/verify-update"
+          curl --fail --silent --show-error --location \
+            https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar \
+            --output "$RUNNER_TEMP/verify-update/json.jar"
+          dependencies="$RUNNER_TEMP/verify-update/json.jar:$ANDROID_HOME/platforms/android-36/android.jar"
+          javac -encoding UTF-8 -cp "$dependencies" -d "$RUNNER_TEMP/verify-update" \
+            TMessagesProj/src/main/java/org/telegram/messenger/modupdate/UpdateVerifier.java \
+            mod-tests/UpdateVerifierTest.java
+          java -cp "$RUNNER_TEMP/verify-update:$dependencies" UpdateVerifierTest
       - name: Assemble and verify validation APK
         run: |
           bash ./gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatDebug

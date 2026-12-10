@@ -99,6 +99,7 @@ import com.google.firebase.appindexing.builders.AssistActionBuilder;
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.modupdate.UpdateManager;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.AutoDeleteMediaTask;
@@ -6134,7 +6135,23 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     private boolean firstAppUpdateCheck = true;
+    private final Runnable projectUpdateTimer = new Runnable() {
+        @Override
+        public void run() {
+            checkAppUpdate(false, null);
+            AndroidUtilities.runOnUIThread(this, UpdateManager.CHECK_INTERVAL_MS);
+        }
+    };
+
     public void checkAppUpdate(boolean force, Browser.Progress progress) {
+        if (ApplicationLoader.isStandaloneBuild()) {
+            UpdateManager.check(this, force, () -> {
+                if (progress != null) {
+                    progress.end();
+                }
+            });
+            return;
+        }
         if (!ApplicationLoader.isStandaloneBuild() && !ApplicationLoader.isBetaBuild()) {
             return;
         }
@@ -6917,6 +6934,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onPause() {
         super.onPause();
+        AndroidUtilities.cancelRunOnUIThread(projectUpdateTimer);
         isResumed = false;
         WidgetMedia.onAppPaused(true);
         PipCoordinator.getInstance().onActivityPause(this);
@@ -7293,10 +7311,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         StoryRecorder.onResume();
         if (UserConfig.getInstance(UserConfig.selectedAccount).unacceptedTermsOfService != null) {
             showTosActivity(UserConfig.selectedAccount, UserConfig.getInstance(UserConfig.selectedAccount).unacceptedTermsOfService);
-        } else if (SharedConfig.pendingAppUpdate != null && SharedConfig.pendingAppUpdate.can_not_skip) {
+        } else if (!ApplicationLoader.isStandaloneBuild() && SharedConfig.pendingAppUpdate != null && SharedConfig.pendingAppUpdate.can_not_skip) {
             showUpdateActivity(UserConfig.selectedAccount, SharedConfig.pendingAppUpdate, true);
         }
         checkAppUpdate(false, null);
+        if (ApplicationLoader.isStandaloneBuild()) {
+            AndroidUtilities.cancelRunOnUIThread(projectUpdateTimer);
+            AndroidUtilities.runOnUIThread(projectUpdateTimer, UpdateManager.CHECK_INTERVAL_MS);
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             ApplicationLoader.canDrawOverlays = Settings.canDrawOverlays(this);

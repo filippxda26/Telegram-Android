@@ -280,4 +280,23 @@
     <string name="ModFilterMatches">Текст соответствует фильтру.</string>
     <string name="ModFilterDoesNotMatch">Текст разрешён.</string>
     <string name="ModFilterHidden">Сообщение скрыто · Восстановить</string>
+    <string name="ModUpdates">Обновления</string>
+    <string name="ModUpdateCheck">Проверить обновления</string>
+    <string name="ModUpdateAutoCheck">Проверять автоматически</string>
+    <string name="ModUpdateAutoDownload">Загружать автоматически</string>
+    <string name="ModUpdateWifiOnly">Загружать только через Wi-Fi</string>
+    <string name="ModUpdateClear">Удалить загруженный установщик</string>
+    <string name="ModUpdateNotConfigured">Эта сборка выпущена без ключа обновлений проекта.</string>
+    <string name="ModUpdateUnavailable">Обновления временно недоступны. Проверьте подключение и повторите попытку.</string>
+    <string name="ModUpdateVerifyFailed">Не удалось проверить подлинность или совместимость обновления.</string>
+    <string name="ModUpdateAvailable">Доступно обновление</string>
+    <string name="ModUpdateDownload">Обновить</string>
+    <string name="ModUpdateLater">Позже</string>
+    <string name="ModUpdateMinimize">Свернуть</string>
+    <string name="ModUpdateNoSpace">Для обновления недостаточно свободного места.</string>
+    <string name="ModUpdateDownloadFailed">Не удалось загрузить обновление. Повторите попытку.</string>
+    <string name="ModUpdateVerifying">Проверка обновления…</string>
+    <string name="ModUpdateReady">Обновление готово к установке.</string>
+    <string name="ModUpdateInstall">Установить</string>
+    <string name="ModUpdateInstallFailed">Android не смог открыть установщик.</string>
 </resources>
