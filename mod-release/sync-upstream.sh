@@ -87,9 +87,9 @@ if ! git -c core.hooksPath=/dev/null merge --no-ff --no-edit "$candidate"; then
   conflicts=$(git -c core.quotePath=true diff --name-only --diff-filter=U)
   if [[ -n "$conflicts" ]]; then
     title="Upstream merge conflict: $version (${candidate:0:12})"
-    existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
-      --jq '.[] | select(.pull_request == null) | .title' | grep -Fx "$title" || true)
-    if [[ -z "$existing" ]]; then
+    titles=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
+      --jq '.[] | select(.pull_request == null) | .title')
+    if ! grep -Fxq "$title" <<< "$titles"; then
       {
         printf 'Integration commit `%s` and upstream commit `%s` (%s).\n\n' "$base" "$candidate" "$version"
         printf 'Conflicting paths\n\n```text\n%s\n```\n' "$conflicts"
