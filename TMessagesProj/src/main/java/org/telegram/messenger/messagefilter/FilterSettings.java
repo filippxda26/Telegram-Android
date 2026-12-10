@@ -9,8 +9,8 @@ import java.util.Map;
 public final class FilterSettings {
     private static final Map<Long, FilterSettings> instances = new HashMap<>();
     private final SharedPreferences preferences;
-    private MessageFilterEngine engine;
-    private int revision;
+    private volatile MessageFilterEngine engine;
+    private volatile int revision;
 
     public static synchronized FilterSettings forUser(Context context, long userId) {
         return instances.computeIfAbsent(userId, id -> new FilterSettings(context, id));
@@ -74,11 +74,23 @@ public final class FilterSettings {
     }
 
     public boolean hides(long chatId, int messageId, int date, CharSequence text) {
+        return isEligible(chatId, messageId, date) && engine.matches(text);
+    }
+
+    public boolean isEligible(long chatId, int messageId, int date) {
         int selectedAt = preferences.getInt(chatKey(chatId), -1);
         return enabled() && selectedAt >= 0 && messageId > 0
                 && (includesHistory(chatId) || date > Math.max(selectedAt, preferences.getInt("enabled_at", 0)))
-                && !preferences.getBoolean(restoredKey(chatId, messageId), false)
-                && engine.matches(text);
+                && !preferences.getBoolean(restoredKey(chatId, messageId), false);
+    }
+
+    public boolean recognizesPhotos() {
+        return preferences.getBoolean("ocr", false);
+    }
+
+    public void setRecognizesPhotos(boolean value) {
+        preferences.edit().putBoolean("ocr", value).apply();
+        revision++;
     }
 
     public void restore(long chatId, int messageId) {

@@ -265,6 +265,7 @@
     <string name="RemindDayYearAt">\'Напомнить\' d MMM yyyy \'в\' HH:mm</string>
     <string name="ModMessageFilter">Фильтрация сообщений</string>
     <string name="ModFilterEnabled">Включить фильтрацию</string>
+    <string name="ModFilterRecognizePhotos">Распознавать текст в загруженных фото</string>
     <string name="ModFilterChats">Выбрать чат</string>
     <string name="ModFilterRules">Слова, фразы и выражения</string>
     <string name="ModFilterExceptions">Исключения</string>

@@ -50,6 +50,13 @@ public final class MessageFilterSettingsActivity extends BaseFragment {
             enabled.setChecked(settings.enabled());
         });
         rows.addView(enabled);
+        TextCheckCell photos = new TextCheckCell(context, getResourceProvider());
+        photos.setTextAndCheck(getString(R.string.ModFilterRecognizePhotos), settings.recognizesPhotos(), true);
+        photos.setOnClickListener(v -> {
+            settings.setRecognizesPhotos(!settings.recognizesPhotos());
+            photos.setChecked(settings.recognizesPhotos());
+        });
+        rows.addView(photos);
         addRow(rows, R.string.ModFilterChats, this::chooseChat);
         addRow(rows, R.string.ModFilterRules, () -> editRules(false));
         addRow(rows, R.string.ModFilterExceptions, () -> editRules(true));

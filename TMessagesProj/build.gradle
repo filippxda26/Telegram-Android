@@ -34,6 +34,10 @@ idea {
 repositories {
     mavenCentral()
     google()
+    maven {
+        url 'https://jitpack.io'
+        content { includeGroup 'cz.adaptech.tesseract4android' }
+    }
 }
 
 configurations {
@@ -47,6 +51,7 @@ configurations.all {
 
 dependencies {
     implementation 'com.google.re2j:re2j:1.8'
+    implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'
     testImplementation 'junit:junit:4.13.2'
     implementation 'androidx.core:core:1.16.0'
     // Used directly (MutableIntList etc.). Since AGP 9 the compile classpath is no longer aligned

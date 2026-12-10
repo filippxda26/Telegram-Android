@@ -181,6 +181,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.SendMessageChatArguments;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.messagefilter.FilterSettings;
+import org.telegram.messenger.messagefilter.LocalOCR;
 import org.telegram.messenger.MessagePreviewParams;
 import org.telegram.messenger.MessageSuggestionParams;
 import org.telegram.messenger.MessagesController;
@@ -366,6 +367,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -38574,6 +38576,58 @@ public class ChatActivity extends BaseFragment implements
 
     public class ChatActivityAdapter extends RecyclerAnimationScrollHelper.AnimatableAdapter {
         private static final int TYPE_LOCALLY_FILTERED = 101;
+        private final android.util.LruCache<String, Boolean> ocrMatches = new android.util.LruCache<>(256);
+        private final Set<String> ocrPending = new HashSet<>();
+
+        private boolean canFilter(MessageObject message) {
+            return chatMode == MODE_DEFAULT && message.contentType == 0 && currentEncryptedChat == null
+                    && message.messageOwner != null && message.getGroupId() == 0 && !message.isSponsored()
+                    && !message.needDrawBluredPreview() && !message.isSensitive() && getContext() != null;
+        }
+
+        private String ocrKey(MessageObject message, int revision) {
+            return message.getDialogId() + ":" + message.getId() + ":" + message.messageOwner.edit_date + ":" + revision;
+        }
+
+        private void scanCachedPhoto(MessageObject message) {
+            if (!message.isPhoto() || !canFilter(message)) {
+                return;
+            }
+            FilterSettings settings = messageFilterSettings();
+            long dialogId = message.getDialogId();
+            int messageId = message.getId();
+            int date = message.messageOwner.date;
+            if (!settings.recognizesPhotos() || !settings.isEligible(dialogId, messageId, date)) {
+                return;
+            }
+            int revision = settings.revision();
+            String key = ocrKey(message, revision);
+            if (ocrMatches.get(key) != null || !ocrPending.add(key)) {
+                return;
+            }
+            Context application = getContext().getApplicationContext();
+            FileLoader loader = getFileLoader();
+            TLRPC.Message source = message.messageOwner;
+            String caption = source.message;
+            if (!LocalOCR.schedule(() -> {
+                String recognized = settings.revision() == revision
+                        ? LocalOCR.recognize(application, loader.getPathToMessage(source, false)) : null;
+                boolean matched = recognized != null && settings.hides(dialogId, messageId, date,
+                        caption == null || caption.isEmpty() ? recognized : caption + "\n" + recognized);
+                AndroidUtilities.runOnUIThread(() -> {
+                    ocrPending.remove(key);
+                    if (getParentActivity() == null || recognized == null || revision != settings.revision()) {
+                        return;
+                    }
+                    ocrMatches.put(key, matched);
+                    if (matched) {
+                        notifyDataSetChanged();
+                    }
+                });
+            })) {
+                ocrPending.remove(key);
+            }
+        }
 
         private Context mContext;
         private boolean isBot;
@@ -39283,6 +39337,7 @@ public class ChatActivity extends BaseFragment implements
                 if (view instanceof FilteredMessageCell) {
                     ((FilteredMessageCell) view).message = message;
                 } else if (view instanceof ChatMessageCell) {
+                    scanCachedPhoto(message);
                     final ChatMessageCell messageCell = (ChatMessageCell) view;
                     MessageObject.GroupedMessages groupedMessages = getValidGroupedMessage(message);
                     messageCell.isChat = currentChat != null || UserObject.isUserSelf(currentUser) || UserObject.isReplyUser(currentUser) || (chatMode == MODE_SEARCH);
@@ -39832,12 +39887,13 @@ public class ChatActivity extends BaseFragment implements
                     messages = ChatActivity.this.messages;
                 }
                 MessageObject message = messages.get(position - messagesStartRow);
-                if (chatMode == MODE_DEFAULT && message.contentType == 0 && currentEncryptedChat == null
-                        && message.messageOwner != null && message.getGroupId() == 0 && !message.isSponsored()
-                        && !message.needDrawBluredPreview() && getContext() != null
-                        && messageFilterSettings().hides(message.getDialogId(), message.getId(),
-                                message.messageOwner.date, message.messageOwner.message)) {
-                    return TYPE_LOCALLY_FILTERED;
+                if (canFilter(message)) {
+                    FilterSettings settings = messageFilterSettings();
+                    if (settings.hides(message.getDialogId(), message.getId(), message.messageOwner.date,
+                            message.messageOwner.message)
+                            || Boolean.TRUE.equals(ocrMatches.get(ocrKey(message, settings.revision())))) {
+                        return TYPE_LOCALLY_FILTERED;
+                    }
                 }
                 return message.contentType;
             } else if (position == botInfoRow) {
@@ -39860,6 +39916,9 @@ public class ChatActivity extends BaseFragment implements
             if (holder.itemView instanceof ChatMessageCell) {
                 final ChatMessageCell messageCell = (ChatMessageCell) holder.itemView;
                 final MessageObject message = messageCell.getMessageObject();
+                if (message != null) {
+                    scanCachedPhoto(message);
+                }
                 messageCell.isAllChats = isAllChats();
                 messageCell.isSideMenued = isSideMenued();
                 messageCell.isSideMenuEnabled = isSideMenuEnabled();

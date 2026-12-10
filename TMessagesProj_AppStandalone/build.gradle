@@ -1,9 +1,19 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.telegram.build-app-plugin'
 
+def validationAbi = providers.gradleProperty('modValidationAbi').orNull
+def supportedAbis = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64']
+if (validationAbi != null && !supportedAbis.contains(validationAbi)) {
+    throw new GradleException('Unsupported validation ABI')
+}
+
 repositories {
     mavenCentral()
     google()
+    maven {
+        url 'https://jitpack.io'
+        content { includeGroup 'cz.adaptech.tesseract4android' }
+    }
 }
 
 configurations {
@@ -108,7 +118,7 @@ android {
     productFlavors {
         afat {
             ndk {
-                abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+                abiFilters(*(validationAbi == null ? supportedAbis : [validationAbi]))
             }
             sourceSets.standalone {
                 manifest.srcFile '../TMessagesProj/config/release/AndroidManifest_standalone.xml'
@@ -160,7 +170,7 @@ tasks.configureEach {
         doFirst {
             def required = ['MOD_ANDROID_KEYSTORE_FILE', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS',
                     'ANDROID_KEY_PASSWORD', 'TELEGRAM_API_ID', 'TELEGRAM_API_HASH']
-            if (required.any { !providers.environmentVariable(it).isPresent() } ||
+            if (validationAbi != null || required.any { !providers.environmentVariable(it).isPresent() } ||
                     !providers.gradleProperty('modUpdatePublicKey').isPresent()) {
                 throw new GradleException('Standalone release signing and API configuration are required')
             }

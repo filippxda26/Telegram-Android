@@ -57,14 +57,15 @@ jobs:
           java -cp "$RUNNER_TEMP/verify-update:$dependencies" UpdateVerifierTest
       - name: Assemble and verify validation APK
         run: |
-          bash ./gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatDebug
+          bash ./gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatDebug -PmodValidationAbi=arm64-v8a
           apk=TMessagesProj_AppStandalone/build/outputs/apk/afat/debug/app.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/sloy-badging.txt"
           grep -F "package: name='io.github.filippxda26.sloy.web.dev'" "$RUNNER_TEMP/sloy-badging.txt"
+          grep -Fx "native-code: 'arm64-v8a'" "$RUNNER_TEMP/sloy-badging.txt"
       - uses: actions/upload-artifact@v7
         with:
-          name: android-test-apk
+          name: android-arm64-test-apk
           path: TMessagesProj_AppStandalone/build/outputs/apk/afat/debug/app.apk
           if-no-files-found: error
           retention-days: 7

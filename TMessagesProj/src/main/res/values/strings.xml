@@ -12177,6 +12177,7 @@
     <string name="AdsInfoCompactButton">Launch your Ad</string>
     <string name="ModMessageFilter">Message filtering</string>
     <string name="ModFilterEnabled">Enable filtering</string>
+    <string name="ModFilterRecognizePhotos">Recognize text in downloaded photos</string>
     <string name="ModFilterChats">Choose a chat</string>
     <string name="ModFilterRules">Words, phrases and expressions</string>
     <string name="ModFilterExceptions">Exceptions</string>
