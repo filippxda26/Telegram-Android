@@ -40282,7 +40282,7 @@ public class ChatActivity extends BaseFragment implements
 
         FilteredMessageCell(Context context) {
             super(context);
-            setText(R.string.ModFilterHidden);
+            setText(getString(R.string.ModFilterHidden));
             setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueText));
             setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
             setGravity(Gravity.CENTER);

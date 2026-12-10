@@ -35,12 +35,15 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
       - uses: gradle/actions/setup-gradle@v5
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
       - name: Install Android SDK packages
-        run: sdkmanager 'build-tools;36.0.0' 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
+        run: sdkmanager 'platform-tools' 'build-tools;36.0.0' 'platforms;android-36' 'ndk;27.2.12479018' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - name: Assemble and verify validation APK
         run: |
           bash ./gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatDebug

@@ -153,7 +153,7 @@ public final class MessageFilterSettingsActivity extends BaseFragment {
         input.setMaxLines(8);
         input.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
         input.setHintTextColor(getThemedColor(Theme.key_dialogTextHint));
-        input.setHint(hint);
+        input.setHint(getString(hint));
         input.setText(value);
         return input;
     }
