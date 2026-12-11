@@ -1,15 +1,54 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-case "$GITHUB_REPOSITORY" in
-  filippxda26/Telegram-Android) upstream=TelegramMessenger/Telegram-Android ;;
-  filippxda26/Telegram-Desktop) upstream=telegramdesktop/tdesktop ;;
-  *) exit 1 ;;
-esac
-git fetch --no-tags origin upstream integration
-base=$(git rev-parse origin/integration)
-current=$(git rev-parse origin/upstream)
-printf 'changed=false\n' >> "$GITHUB_OUTPUT"
+[[ "$GITHUB_REPOSITORY" == filippxda26/Telegram-Android ]]
+: "${DEFAULT_BRANCH:?Set DEFAULT_BRANCH to the repository default branch}"
+[[ "$DEFAULT_BRANCH" != integration ]]
+upstream=TelegramMessenger/Telegram-Android
+
+git fetch --no-tags origin "refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+default_head=$(git rev-parse "refs/remotes/origin/$DEFAULT_BRANCH")
+integration_ref=$(git ls-remote --heads origin refs/heads/integration)
+if [[ -n "$integration_ref" ]]; then
+  git fetch --no-tags origin refs/heads/integration:refs/remotes/origin/integration
+  base=$(git rev-parse refs/remotes/origin/integration)
+else
+  base=$default_head
+fi
+
+git -c advice.detachedHead=false checkout --detach "$base"
+git config user.name 'github-actions[bot]'
+git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+merge_or_report() {
+  local target=$1 title=$2 conflicts titles
+  if git merge-base --is-ancestor "$target" HEAD; then
+    return 0
+  fi
+  if git -c core.hooksPath=/dev/null merge --no-ff --no-edit "$target"; then
+    return 0
+  fi
+  conflicts=$(git -c core.quotePath=true diff --name-only --diff-filter=U)
+  if [[ -n "$conflicts" ]]; then
+    titles=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
+      --jq '.[] | select(.pull_request == null) | .title')
+    if ! grep -Fxq "$title" <<< "$titles"; then
+      {
+        printf 'Integration base `%s`, incoming commit `%s`.\n\n' "$base" "$target"
+        printf 'Conflicting paths\n\n```text\n%s\n```\n' "$conflicts"
+      } | gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file -
+    fi
+  fi
+  return 1
+}
+
+# Preserve all fork changes, including changes made after integration was created.
+merge_or_report "$default_head" "Default branch merge conflict: ${default_head:0:12}"
+git fetch --no-tags "https://github.com/$upstream.git" master
+official_head=$(git rev-parse FETCH_HEAD)
+# The last actually integrated upstream commit is the baseline; no mirror branch is needed.
+current=$(git merge-base --all HEAD "$official_head")
+[[ "$current" =~ ^[0-9a-f]{40}$ ]]
 
 choose_android() {
   read_property() {
@@ -19,8 +58,6 @@ choose_android() {
   current_version=$(read_property APP_VERSION_CODE <<< "$current_properties")
   version=$(read_property APP_VERSION_NAME <<< "$current_properties")
   candidate=$current
-  git fetch --no-tags "https://github.com/$upstream.git" master
-  official_head=$(git rev-parse FETCH_HEAD)
   [[ "$current" != "$official_head" ]] || return 0
   git merge-base --is-ancestor "$current" "$official_head"
   head_properties=$(git show "$official_head:gradle.properties")
@@ -57,48 +94,21 @@ choose_android() {
   version=$app_version
 }
 
-if [[ "$GITHUB_REPOSITORY" == *-Android ]]; then
-  choose_android
-else
-  tag=$(gh api "repos/$upstream/releases/latest" --jq '.tag_name')
-  [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-  version=${tag#v}
-  git fetch --no-tags "https://github.com/$upstream.git" "refs/tags/$tag"
-  candidate=$(git rev-parse 'FETCH_HEAD^{commit}')
-  git show "$candidate:Telegram/build/version" | awk -v expected="$version" '
-    $1 == "AppVersionStrSmall" { correct = ($2 == expected) }
-    $1 == "BetaChannel" { stable = ($2 == 0) }
-    $1 == "AlphaVersion" { alpha = ($2 != 0) }
-    END { exit !(correct && stable && !alpha) }
-  '
-fi
-
+choose_android
 git merge-base --is-ancestor "$current" "$candidate"
-if [[ "$candidate" != "$current" ]]; then
-  git push origin "$candidate:refs/heads/upstream"
+merge_or_report "$candidate" "Upstream merge conflict: $version (${candidate:0:12})"
+
+head=$(git rev-parse HEAD)
+git merge-base --is-ancestor "$base" "$head"
+git merge-base --is-ancestor "$default_head" "$head"
+git merge-base --is-ancestor "$candidate" "$head"
+if [[ -z "$integration_ref" || "$head" != "$base" ]]; then
+  # Never overwrite concurrent changes or the default branch.
+  git push origin HEAD:refs/heads/integration
+  printf 'changed=true\nref=%s\n' "$head" >> "$GITHUB_OUTPUT"
+elif [[ "${FORCE_VALIDATE:-false}" == true ]]; then
+  # A manual run can retry validation without waiting for another Telegram release.
+  printf 'changed=true\nref=%s\n' "$head" >> "$GITHUB_OUTPUT"
+else
+  printf 'changed=false\n' >> "$GITHUB_OUTPUT"
 fi
-if git merge-base --is-ancestor "$candidate" "$base"; then
-  exit 0
-fi
-git -c advice.detachedHead=false checkout --detach "$base"
-git config user.name 'github-actions[bot]'
-git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-if ! git -c core.hooksPath=/dev/null merge --no-ff --no-edit "$candidate"; then
-  conflicts=$(git -c core.quotePath=true diff --name-only --diff-filter=U)
-  if [[ -n "$conflicts" ]]; then
-    title="Upstream merge conflict: $version (${candidate:0:12})"
-    titles=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
-      --jq '.[] | select(.pull_request == null) | .title')
-    if ! grep -Fxq "$title" <<< "$titles"; then
-      {
-        printf 'Integration commit `%s` and upstream commit `%s` (%s).\n\n' "$base" "$candidate" "$version"
-        printf 'Conflicting paths\n\n```text\n%s\n```\n' "$conflicts"
-      } | gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file -
-    fi
-  fi
-  exit 1
-fi
-git merge-base --is-ancestor "$base" HEAD
-git merge-base --is-ancestor "$candidate" HEAD
-git push origin HEAD:refs/heads/integration
-printf 'changed=true\nref=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
