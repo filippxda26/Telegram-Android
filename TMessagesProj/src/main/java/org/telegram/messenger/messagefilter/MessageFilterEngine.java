@@ -105,7 +105,15 @@ public final class MessageFilterEngine {
                         visible.append(' ');
                     }
                 }
-                visible.append(clause);
+                if (visible.length() == 0 && removed) {
+                    // A conjunction at the start of the remaining sentence becomes
+                    // a new sentence start. Preserve all following code points.
+                    int first = clause.codePointAt(0);
+                    visible.appendCodePoint(Character.toTitleCase(first));
+                    visible.append(clause, Character.charCount(first), clause.length());
+                } else {
+                    visible.append(clause);
+                }
             } else if (!clause.isEmpty()) {
                 removed = true;
             }
