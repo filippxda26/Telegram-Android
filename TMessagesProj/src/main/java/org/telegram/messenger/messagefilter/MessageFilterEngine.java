@@ -5,6 +5,8 @@ import com.google.re2j.Pattern;
 import com.google.re2j.PatternSyntaxException;
 
 import java.text.Normalizer;
+import java.text.BreakIterator;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -35,6 +37,41 @@ public final class MessageFilterEngine {
             }
         }
         return false;
+    }
+
+    /**
+     * Return a local display projection, never changing the underlying message.
+     * Whole-message exceptions retain precedence. If a rule only matches across
+     * sentence boundaries, keep the existing conservative whole-message hide.
+     */
+    public String visibleText(String text) {
+        if (text == null || !matches(text)) {
+            return text;
+        }
+        StringBuilder visible = new StringBuilder();
+        boolean removed = false;
+        BreakIterator sentences = BreakIterator.getSentenceInstance(Locale.ROOT);
+        for (String line : text.split("\\r\\n|\\r|\\n", -1)) {
+            sentences.setText(line);
+            StringBuilder visibleLine = new StringBuilder();
+            int start = sentences.first();
+            for (int end = sentences.next(); end != BreakIterator.DONE; start = end, end = sentences.next()) {
+                String segment = line.substring(start, end).trim();
+                if (segment.isEmpty()) continue;
+                if (matches(segment)) {
+                    removed = true;
+                } else {
+                    if (visibleLine.length() > 0) visibleLine.append(' ');
+                    visibleLine.append(segment);
+                }
+            }
+            if (visibleLine.length() > 0) {
+                if (visible.length() > 0) visible.append('\n');
+                visible.append(visibleLine);
+            }
+        }
+        String result = visible.toString();
+        return removed && !matches(result) ? result : "";
     }
 
     public boolean matchesException(CharSequence text) {

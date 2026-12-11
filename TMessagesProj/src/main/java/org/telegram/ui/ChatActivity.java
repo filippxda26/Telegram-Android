@@ -39253,7 +39253,7 @@ public class ChatActivity extends BaseFragment implements
                 view = cell;
             }
             view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT,
-                    viewType == TYPE_LOCALLY_FILTERED ? 0 : RecyclerView.LayoutParams.WRAP_CONTENT));
+                    RecyclerView.LayoutParams.WRAP_CONTENT));
             return new RecyclerListView.Holder(view);
         }
 
@@ -39332,7 +39332,7 @@ public class ChatActivity extends BaseFragment implements
                 View view = holder.itemView;
 
                 if (view instanceof FilteredMessageCell) {
-                    ((FilteredMessageCell) view).message = message;
+                    ((FilteredMessageCell) view).bind(message);
                 } else if (view instanceof ChatMessageCell) {
                     scanCachedPhoto(message);
                     final ChatMessageCell messageCell = (ChatMessageCell) view;
@@ -40344,21 +40344,80 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
-    // Keep adapter indices and the underlying message for read/history bookkeeping,
-    // but do not draw or announce a placeholder for a locally hidden message.
-    private final class FilteredMessageCell extends View {
+    // A display-only projection: preserve the original MessageObject, adapter
+    // indices and read bookkeeping. The existing menu reveals the original.
+    private final class FilteredMessageCell extends FrameLayout {
         private MessageObject message;
+        private final TextView bubble;
+        private boolean partial;
 
         FilteredMessageCell(Context context) {
             super(context);
             setFocusable(false);
             setClickable(false);
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            bubble = new TextView(context);
+            bubble.setPadding(dp(12), dp(8), dp(12), dp(8));
+            bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, SharedConfig.fontSize);
+            bubble.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            bubble.setVisibility(GONE);
+            addView(bubble, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        }
+
+        private void bind(MessageObject message) {
+            this.message = message;
+            partial = false;
+            bubble.setText("");
+            bubble.setVisibility(GONE);
+            // Only ordinary text in one-to-one chats can use this simple row.
+            // Albums, media, reply previews and group attribution retain the
+            // existing whole-message hide, rather than expose unfiltered data.
+            if (!modShowHiddenMessages && chatMode == MODE_DEFAULT && currentUser != null
+                    && currentChat == null && message.type == MessageObject.TYPE_TEXT
+                    && message.getGroupId() == 0
+                    && (message.messageOwner.media == null
+                        || message.messageOwner.media instanceof TLRPC.TL_messageMediaEmpty)
+                    && message.messageOwner.reply_to == null
+                    && message.messageOwner.reply_markup == null
+                    && message.messageOwner.fwd_from == null) {
+                String original = message.messageOwner.message;
+                String visible = messageFilterSettings().visibleText(message.getDialogId(),
+                        message.getId(), message.messageOwner.date, original);
+                if (visible != null && !visible.isEmpty() && !visible.equals(original)) {
+                    partial = true;
+                    boolean outgoing = message.isOutOwner();
+                    bubble.setTextColor(getThemedColor(outgoing
+                            ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn));
+                    android.graphics.drawable.GradientDrawable background =
+                            new android.graphics.drawable.GradientDrawable();
+                    background.setColor(getThemedColor(outgoing ? Theme.key_chat_outBubble : Theme.key_chat_inBubble));
+                    background.setCornerRadius(dp(14));
+                    bubble.setBackground(background);
+                    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bubble.getLayoutParams();
+                    lp.gravity = outgoing ? Gravity.RIGHT : Gravity.LEFT;
+                    lp.setMargins(dp(10), dp(2), dp(10), dp(2));
+                    bubble.setLayoutParams(lp);
+                    String time = android.text.format.DateFormat.getTimeFormat(getContext()).format(
+                            new java.util.Date(message.messageOwner.date * 1000L));
+                    android.text.SpannableString text = new android.text.SpannableString(visible + "\n" + time);
+                    text.setSpan(new android.text.style.RelativeSizeSpan(0.75f),
+                            visible.length() + 1, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    bubble.setText(text);
+                    bubble.setVisibility(VISIBLE);
+                }
+            }
+            requestLayout();
         }
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), 0);
+            if (!partial) {
+                setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), 0);
+                return;
+            }
+            bubble.setMaxWidth(Math.max(dp(80), MeasureSpec.getSize(widthMeasureSpec) - dp(64)));
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
     }
 

@@ -77,6 +77,10 @@ public final class FilterSettings {
         return isEligible(chatId, messageId, date) && engine.matches(text);
     }
 
+    public String visibleText(long chatId, int messageId, int date, String text) {
+        return isEligible(chatId, messageId, date) ? engine.visibleText(text) : text;
+    }
+
     public boolean matchesException(CharSequence text) {
         return engine.matchesException(text);
     }

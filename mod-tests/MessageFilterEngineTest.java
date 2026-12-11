@@ -34,6 +34,17 @@ public final class MessageFilterEngineTest {
         check(photoRules.matches("https://bible.com"));
         check(!photoRules.matches("Срочно\nСильная молитва"));
 
+        // Mixed personal messages retain only the permitted sentences.
+        MessageFilterEngine mixed = new MessageFilterEngine("Бог\n~библи[яиюе]", "срочно");
+        check(mixed.visibleText("Доброе утро, сынок ❤️😘\nНемного из Библии прислала тебе. Сейчас сама читаю.")
+                .equals("Доброе утро, сынок ❤️😘\nСейчас сама читаю."));
+        check(mixed.visibleText("Бог").isEmpty());
+        check(mixed.visibleText("Бог. Привет!").equals("Привет!"));
+        check(mixed.visibleText("Привет!").equals("Привет!"));
+        check(mixed.visibleText("Срочно, Бог. Позвони!").equals("Срочно, Бог. Позвони!"));
+        check(mixed.visibleText(null) == null);
+        check(new MessageFilterEngine("~Бог\\s+велик", "").visibleText("Бог\nвелик").isEmpty());
+
         boolean invalid = false;
         try {
             new MessageFilterEngine("~(", "");
