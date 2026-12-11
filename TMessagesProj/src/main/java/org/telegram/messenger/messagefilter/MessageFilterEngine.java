@@ -26,13 +26,25 @@ public final class MessageFilterEngine {
             return false;
         }
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFC);
-        for (Rule exception : exceptions) {
-            if (exception.matches(normalized)) {
-                return false;
-            }
+        if (matchesExceptionNormalized(normalized)) {
+            return false;
         }
         for (Rule rule : rules) {
             if (rule.matches(normalized)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean matchesException(CharSequence text) {
+        return text != null && text.length() > 0 && text.length() <= MAX_TEXT_LENGTH
+                && matchesExceptionNormalized(Normalizer.normalize(text, Normalizer.Form.NFC));
+    }
+
+    private boolean matchesExceptionNormalized(String normalized) {
+        for (Rule exception : exceptions) {
+            if (exception.matches(normalized)) {
                 return true;
             }
         }

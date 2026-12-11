@@ -77,6 +77,10 @@ public final class FilterSettings {
         return isEligible(chatId, messageId, date) && engine.matches(text);
     }
 
+    public boolean matchesException(CharSequence text) {
+        return engine.matchesException(text);
+    }
+
     public boolean isEligible(long chatId, int messageId, int date) {
         int selectedAt = preferences.getInt(chatKey(chatId), -1);
         return enabled() && selectedAt >= 0 && messageId > 0

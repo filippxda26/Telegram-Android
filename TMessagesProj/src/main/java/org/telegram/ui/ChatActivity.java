@@ -181,7 +181,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.SendMessageChatArguments;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.messagefilter.FilterSettings;
-import org.telegram.messenger.messagefilter.LocalOCR;
+import org.telegram.messenger.messagefilter.LocalMessageFilter;
 import org.telegram.messenger.MessagePreviewParams;
 import org.telegram.messenger.MessageSuggestionParams;
 import org.telegram.messenger.MessagesController;
@@ -478,6 +478,9 @@ public class ChatActivity extends BaseFragment implements
     private ActionBarMenuItem.Item translateItem;
     private ActionBarMenuItem.Item modHiddenMessagesItem;
     private boolean modShowHiddenMessages;
+    private final Runnable modRefreshFilter = () -> {
+        if (chatAdapter != null && getContext() != null) chatAdapter.notifyDataSetChanged();
+    };
     private ActionBarMenuItem searchIconItem;
     private ActionBarMenu.LazyItem audioCallIconItem;
     private boolean searchItemVisible;
@@ -2909,6 +2912,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         observersGroup = getNotificationCenter().createObserversGroup(this);
+        observersGroup.add(NotificationCenter.fileLoaded).add(NotificationCenter.localMessageFilterUpdated);
 
         getNotificationCenter().addPostponeNotificationsCallback(postponeNotificationsWhileLoadingCallback);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.closeChats);
@@ -3415,6 +3419,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        AndroidUtilities.cancelRunOnUIThread(modRefreshFilter);
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
@@ -6794,6 +6799,7 @@ public class ChatActivity extends BaseFragment implements
                     int index = position - chatAdapter.messagesStartRow;
                     if (index >= 0 && index < chatAdapter.getMessages().size()) {
                         MessageObject message = chatAdapter.getMessages().get(index);
+                        if (chatAdapter.isLocallyHidden(message)) return false;
                         MessageObject.GroupedMessages group = getValidGroupedMessage(message);
                         if (group != null) {
                             MessageObject.GroupedMessagePosition pos = group.getPosition(message);
@@ -6919,6 +6925,7 @@ public class ChatActivity extends BaseFragment implements
                     int idx = position - chatAdapter.messagesStartRow;
                     if (idx >= 0 && idx < chatAdapter.getMessages().size()) {
                         MessageObject message = chatAdapter.getMessages().get(idx);
+                        if (chatAdapter.isLocallyHidden(message)) return 1000;
                         MessageObject.GroupedMessages groupedMessages = getValidGroupedMessage(message);
                         if (groupedMessages != null) {
                             return groupedMessages.getPosition(message).spanSize;
@@ -21833,6 +21840,14 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void didReceivedNotification(int id, int account, final Object... args) {
+        if (id == NotificationCenter.localMessageFilterUpdated || id == NotificationCenter.fileLoaded) {
+            if (chatAdapter != null && getContext() != null && isMessageFilterAvailable()
+                    && (id == NotificationCenter.localMessageFilterUpdated || messageFilterSettings().recognizesPhotos())) {
+                AndroidUtilities.cancelRunOnUIThread(modRefreshFilter);
+                AndroidUtilities.runOnUIThread(modRefreshFilter, 100);
+            }
+            return;
+        }
         if (id == NotificationCenter.messagesDidLoad) {
             didReceivedNotification_messagesDidLoad(id, account, args);
         } else {
@@ -38594,57 +38609,20 @@ public class ChatActivity extends BaseFragment implements
 
     public class ChatActivityAdapter extends RecyclerAnimationScrollHelper.AnimatableAdapter {
         private static final int TYPE_LOCALLY_FILTERED = 101;
-        private final android.util.LruCache<String, Boolean> ocrMatches = new android.util.LruCache<>(256);
-        private final Set<String> ocrPending = new HashSet<>();
-
         private boolean canFilter(MessageObject message) {
-            return chatMode == MODE_DEFAULT && message.contentType == 0 && currentEncryptedChat == null
-                    && message.messageOwner != null && message.getGroupId() == 0 && !message.isSponsored()
-                    && !message.needDrawBluredPreview() && !message.isSensitive() && getContext() != null;
+            return chatMode == MODE_DEFAULT && currentEncryptedChat == null && getContext() != null
+                    && message != null && message.messageOwner != null;
         }
 
-        private String ocrKey(MessageObject message, int revision) {
-            return message.getDialogId() + ":" + message.getId() + ":" + message.messageOwner.edit_date + ":" + revision;
+        private boolean isLocallyHidden(MessageObject message) {
+            if (modShowHiddenMessages || !canFilter(message)) return false;
+            MessageObject.GroupedMessages group = getValidGroupedMessage(message);
+            return group == null ? LocalMessageFilter.hides(getContext(), message)
+                    : LocalMessageFilter.hidesAlbum(getContext(), group.messages);
         }
 
         private void scanCachedPhoto(MessageObject message) {
-            if (!message.isPhoto() || !canFilter(message)) {
-                return;
-            }
-            FilterSettings settings = messageFilterSettings();
-            long dialogId = message.getDialogId();
-            int messageId = message.getId();
-            int date = message.messageOwner.date;
-            if (!settings.recognizesPhotos() || !settings.isEligible(dialogId, messageId, date)) {
-                return;
-            }
-            int revision = settings.revision();
-            String key = ocrKey(message, revision);
-            if (ocrMatches.get(key) != null || !ocrPending.add(key)) {
-                return;
-            }
-            Context application = getContext().getApplicationContext();
-            FileLoader loader = getFileLoader();
-            TLRPC.Message source = message.messageOwner;
-            String caption = source.message;
-            if (!LocalOCR.schedule(() -> {
-                String recognized = settings.revision() == revision
-                        ? LocalOCR.recognize(application, loader.getPathToMessage(source, false)) : null;
-                boolean matched = recognized != null && settings.hides(dialogId, messageId, date,
-                        caption == null || caption.isEmpty() ? recognized : caption + "\n" + recognized);
-                AndroidUtilities.runOnUIThread(() -> {
-                    ocrPending.remove(key);
-                    if (getParentActivity() == null || recognized == null || revision != settings.revision()) {
-                        return;
-                    }
-                    ocrMatches.put(key, matched);
-                    if (matched) {
-                        notifyDataSetChanged();
-                    }
-                });
-            })) {
-                ocrPending.remove(key);
-            }
+            if (canFilter(message)) LocalMessageFilter.hides(getContext(), message);
         }
 
         private Context mContext;
@@ -39906,13 +39884,8 @@ public class ChatActivity extends BaseFragment implements
                     messages = ChatActivity.this.messages;
                 }
                 MessageObject message = messages.get(position - messagesStartRow);
-                if (!modShowHiddenMessages && canFilter(message)) {
-                    FilterSettings settings = messageFilterSettings();
-                    if (settings.hides(message.getDialogId(), message.getId(), message.messageOwner.date,
-                            message.messageOwner.message)
-                            || Boolean.TRUE.equals(ocrMatches.get(ocrKey(message, settings.revision())))) {
-                        return TYPE_LOCALLY_FILTERED;
-                    }
+                if (isLocallyHidden(message)) {
+                    return TYPE_LOCALLY_FILTERED;
                 }
                 return message.contentType;
             } else if (position == botInfoRow) {

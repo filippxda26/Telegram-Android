@@ -181,6 +181,7 @@ public class NotificationCenter {
     public static final int fileUploadProgressChanged = totalEvents++;
     public static final int fileLoadProgressChanged = totalEvents++;
     public static final int fileLoaded = totalEvents++;
+    public static final int localMessageFilterUpdated = totalEvents++;
     public static final int fileLoadFailed = totalEvents++;
     public static final int filePreparingStarted = totalEvents++;
     public static final int fileNewChunkAvailable = totalEvents++;

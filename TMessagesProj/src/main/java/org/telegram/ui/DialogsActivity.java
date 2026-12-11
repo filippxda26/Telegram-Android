@@ -121,6 +121,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.messagefilter.LocalMessageFilter;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
@@ -2793,6 +2794,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         observersGroup = getNotificationCenter().createObserversGroup(this);
+        observersGroup.add(NotificationCenter.localMessageFilterUpdated).add(NotificationCenter.fileLoaded);
 
         if (searchString == null) {
             currentConnectionState = getConnectionsManager().getConnectionState();
@@ -10678,6 +10680,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @SuppressWarnings("unchecked")
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.localMessageFilterUpdated || id == NotificationCenter.fileLoaded) {
+            if (getContext() != null && LocalMessageFilter.settings(getContext(), currentAccount).enabled()) {
+                updateVisibleRows(0, false);
+                if (searchViewPager != null && searchViewPager.dialogsSearchAdapter != null) {
+                    searchViewPager.dialogsSearchAdapter.notifyDataSetChanged();
+                }
+            }
+            return;
+        }
         if (id == NotificationCenter.dialogsNeedReload) {
             if (viewPages == null || dialogsListFrozen) {
                 return;

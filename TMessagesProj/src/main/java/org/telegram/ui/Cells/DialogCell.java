@@ -77,7 +77,7 @@ import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
-import org.telegram.messenger.messagefilter.FilterSettings;
+import org.telegram.messenger.messagefilter.LocalMessageFilter;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
@@ -1304,14 +1304,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 || (dialogsType != DialogsActivity.DIALOGS_TYPE_DEFAULT
                     && dialogsType != DialogsActivity.DIALOGS_TYPE_FOLDER1
                     && dialogsType != DialogsActivity.DIALOGS_TYPE_FOLDER2)
-                || message == null || message.messageOwner == null || message.contentType != 0
-                || message.getDialogId() != currentDialogId || message.getGroupId() != 0
-                || message.isSponsored() || message.needDrawBluredPreview() || message.isSensitive()
+                || message == null || message.getDialogId() != currentDialogId
                 || MessagesController.getInstance(currentAccount).isPromoDialog(currentDialogId, true)) {
             return false;
         }
-        return FilterSettings.forUser(getContext(), UserConfig.getInstance(currentAccount).getClientUserId())
-                .hides(currentDialogId, message.getId(), message.messageOwner.date, message.messageOwner.message);
+        return groupMessages != null && groupMessages.size() > 1
+                ? LocalMessageFilter.hidesAlbum(getContext(), groupMessages)
+                : LocalMessageFilter.hides(getContext(), message);
     }
 
     public void buildLayout() {
