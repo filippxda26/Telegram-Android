@@ -12193,6 +12193,8 @@
     <string name="ModFilterMatches">This text matches the filter.</string>
     <string name="ModFilterDoesNotMatch">This text is allowed.</string>
     <string name="ModFilterHidden">Message hidden · Restore</string>
+    <string name="ModFilterShowHiddenMessages">Show hidden messages</string>
+    <string name="ModFilterHideHiddenMessages">Hide filtered messages</string>
     <string name="ModUpdates">Updates</string>
     <string name="ModAppName">Sloy</string>
     <string name="ModUpdateCheck">Check for updates</string>

@@ -281,6 +281,8 @@
     <string name="ModFilterMatches">Текст соответствует фильтру.</string>
     <string name="ModFilterDoesNotMatch">Текст разрешён.</string>
     <string name="ModFilterHidden">Сообщение скрыто · Восстановить</string>
+    <string name="ModFilterShowHiddenMessages">Показать скрытые сообщения</string>
+    <string name="ModFilterHideHiddenMessages">Скрыть отфильтрованные сообщения</string>
     <string name="ModUpdates">Обновления</string>
     <string name="ModAppName">Sloy</string>
     <string name="ModUpdateCheck">Проверить обновления</string>

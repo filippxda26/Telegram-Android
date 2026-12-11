@@ -476,6 +476,8 @@ public class ChatActivity extends BaseFragment implements
     private ActionBarMenuItem topicsPanelItem;
     private TopicsSidePanel topicsPanel;
     private ActionBarMenuItem.Item translateItem;
+    private ActionBarMenuItem.Item modHiddenMessagesItem;
+    private boolean modShowHiddenMessages;
     private ActionBarMenuItem searchIconItem;
     private ActionBarMenu.LazyItem audioCallIconItem;
     private boolean searchItemVisible;
@@ -1735,6 +1737,7 @@ public class ChatActivity extends BaseFragment implements
 
     private final static int chat_menu_topic_create = 73;
     private final static int chat_menu_topics_panel = 75;
+    private final static int mod_toggle_hidden_messages = 890;
 
     private final static int id_chat_compose_panel = 1000;
 
@@ -4147,6 +4150,12 @@ public class ChatActivity extends BaseFragment implements
                     openTopicsPanel();
                 } else if (id == chat_menu_topic_create) {
                     presentFragment(TopicCreateFragment.create(-dialog_id, 0).setOpenInChatActivity(ChatActivity.this));
+                } else if (id == mod_toggle_hidden_messages) {
+                    if (chatAdapter != null && isMessageFilterAvailable()) {
+                        modShowHiddenMessages = !modShowHiddenMessages;
+                        updateHiddenMessagesMenu();
+                        chatAdapter.notifyDataSetChanged();
+                    }
                 } else if (id == 888) {
                     dumpCanvas();
                 } else if (id == 889) {
@@ -4498,6 +4507,11 @@ public class ChatActivity extends BaseFragment implements
             if (ChatObject.isBoostSupported(currentChat) && (getUserConfig().isPremium() || ChatObject.isBoosted(chatInfo) || ChatObject.hasAdminRights(currentChat))) {
                 RLottieDrawable drawable = new RLottieDrawable(R.raw.boosts, dp(24), dp(24));
                 headerItem.lazilyAddSubItem(boost_group, drawable, LocaleController.getString(ChatObject.isChannelAndNotMegaGroup(currentChat) ? R.string.BoostingBoostChannelMenu : R.string.BoostingBoostGroupMenu));
+            }
+            if (chatMode == MODE_DEFAULT && currentEncryptedChat == null) {
+                modHiddenMessagesItem = headerItem.lazilyAddSubItem(mod_toggle_hidden_messages,
+                        R.drawable.menu_tag_filter, getString(R.string.ModFilterShowHiddenMessages));
+                updateHiddenMessagesMenu();
             }
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
@@ -31348,9 +31362,13 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        // A temporary reveal never persists when returning to the chat.
+        boolean resetHiddenMessages = modShowHiddenMessages;
+        modShowHiddenMessages = false;
+        updateHiddenMessagesMenu();
         if (chatAdapter != null && getContext() != null) {
             int revision = messageFilterSettings().revision();
-            if (appliedMessageFilterRevision != revision) {
+            if (resetHiddenMessages || appliedMessageFilterRevision != revision) {
                 appliedMessageFilterRevision = revision;
                 chatAdapter.notifyDataSetChanged();
             }
@@ -39256,7 +39274,8 @@ public class ChatActivity extends BaseFragment implements
                 cell.setDelegate(getChatMessageCellDelegate());
                 view = cell;
             }
-            view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
+            view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT,
+                    viewType == TYPE_LOCALLY_FILTERED ? 0 : RecyclerView.LayoutParams.WRAP_CONTENT));
             return new RecyclerListView.Holder(view);
         }
 
@@ -39887,7 +39906,7 @@ public class ChatActivity extends BaseFragment implements
                     messages = ChatActivity.this.messages;
                 }
                 MessageObject message = messages.get(position - messagesStartRow);
-                if (canFilter(message)) {
+                if (!modShowHiddenMessages && canFilter(message)) {
                     FilterSettings settings = messageFilterSettings();
                     if (settings.hides(message.getDialogId(), message.getId(), message.messageOwner.date,
                             message.messageOwner.message)
@@ -40336,25 +40355,37 @@ public class ChatActivity extends BaseFragment implements
         return FilterSettings.forUser(getContext(), getUserConfig().getClientUserId());
     }
 
-    private final class FilteredMessageCell extends TextView {
+    private boolean isMessageFilterAvailable() {
+        if (getContext() == null || chatMode != MODE_DEFAULT || currentEncryptedChat != null) {
+            return false;
+        }
+        FilterSettings settings = messageFilterSettings();
+        return settings.enabled() && settings.chatSelected(dialog_id);
+    }
+
+    private void updateHiddenMessagesMenu() {
+        if (modHiddenMessagesItem != null) {
+            modHiddenMessagesItem.setVisibility(isMessageFilterAvailable() ? View.VISIBLE : View.GONE);
+            modHiddenMessagesItem.setText(getString(modShowHiddenMessages
+                    ? R.string.ModFilterHideHiddenMessages : R.string.ModFilterShowHiddenMessages));
+        }
+    }
+
+    // Keep adapter indices and the underlying message for read/history bookkeeping,
+    // but do not draw or announce a placeholder for a locally hidden message.
+    private final class FilteredMessageCell extends View {
         private MessageObject message;
 
         FilteredMessageCell(Context context) {
             super(context);
-            setText(getString(R.string.ModFilterHidden));
-            setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueText));
-            setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-            setGravity(Gravity.CENTER);
-            setPadding(dp(16), dp(12), dp(16), dp(12));
-            setOnClickListener(v -> {
-                if (message != null) {
-                    messageFilterSettings().restore(message.getDialogId(), message.getId());
-                    int row = chatListView.getChildAdapterPosition(this);
-                    if (row != RecyclerView.NO_POSITION) {
-                        chatAdapter.notifyItemChanged(row);
-                    }
-                }
-            });
+            setFocusable(false);
+            setClickable(false);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), 0);
         }
     }
 
