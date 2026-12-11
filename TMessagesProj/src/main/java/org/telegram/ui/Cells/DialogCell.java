@@ -77,6 +77,7 @@ import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.messagefilter.FilterSettings;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
@@ -1296,6 +1297,23 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private static final float BADGE_DRAWABLE_SIZE = 16;
     private static final float BADGE_DRAWABLE_OFFSET = (BADGE_SIZE - BADGE_DRAWABLE_SIZE) / 2f;
 
+    private boolean isLocallyHiddenPreview() {
+        if (!isDialogCell || isSavedDialogCell || isSavedDialog || isTopic || isForumCell()
+                || currentDialogFolderId != 0 || currentDialogCommunityId != 0
+                || encryptedChat != null || DialogObject.isEncryptedDialog(currentDialogId)
+                || (dialogsType != DialogsActivity.DIALOGS_TYPE_DEFAULT
+                    && dialogsType != DialogsActivity.DIALOGS_TYPE_FOLDER1
+                    && dialogsType != DialogsActivity.DIALOGS_TYPE_FOLDER2)
+                || message == null || message.messageOwner == null || message.contentType != 0
+                || message.getDialogId() != currentDialogId || message.getGroupId() != 0
+                || message.isSponsored() || message.needDrawBluredPreview() || message.isSensitive()
+                || MessagesController.getInstance(currentAccount).isPromoDialog(currentDialogId, true)) {
+            return false;
+        }
+        return FilterSettings.forUser(getContext(), UserConfig.getInstance(currentAccount).getClientUserId())
+                .hides(currentDialogId, message.getId(), message.messageOwner.date, message.messageOwner.message);
+    }
+
     public void buildLayout() {
         if (isTransitionSupport) {
             return;
@@ -1781,6 +1799,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         }
                         if (lastMessageIsReaction) {
 
+                        } else if (isLocallyHiddenPreview()) {
+                            messageString = getString(R.string.ModFilterHiddenPreview);
+                            messageNameString = null;
+                            thumbsCount = 0;
+                            hasVideoThumb = false;
+                            currentMessagePaint = Theme.dialogs_messagePaint[paintIndex];
+                            checkMessage = false;
                         } else if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO) {
                             if (chat != null) {
                                 if (ChatObject.isChannel(chat) && !chat.megagroup) {
@@ -5704,7 +5729,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 sb.append(". ");
             }
         }
-        if (encryptedChat == null) {
+        if (isLocallyHiddenPreview()) {
+            sb.append(getString(R.string.ModFilterHiddenPreview));
+        } else if (encryptedChat == null) {
             StringBuilder messageString = new StringBuilder();
             messageString.append(message.messageText);
             if (!message.isMediaEmpty()) {
@@ -5760,6 +5787,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public void updateMessageThumbs() {
+        if (isLocallyHiddenPreview()) {
+            thumbsCount = 0;
+            hasVideoThumb = false;
+            return;
+        }
         if (message == null) {
             return;
         }
@@ -6286,6 +6318,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         public long lastDrawnDialogId;
         public long lastDrawnMessageId;
         public boolean lastDrawnTranslated;
+        private boolean lastDrawnLocallyHidden;
         public boolean lastDrawnDialogIsFolder;
         public long lastDrawnReadState;
         public int lastDrawnDraftHash;
@@ -6361,9 +6394,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             int draftHash = draftMessage == null ? 0 : draftMessage.message.hashCode() + (draftMessage.reply_to != null ? (draftMessage.reply_to.reply_to_msg_id << 16) : 0);
             boolean hasCall = chat != null && chat.call_active && chat.call_not_empty;
             boolean translated = MessagesController.getInstance(currentAccount).getTranslateController().isTranslatingDialog(currentDialogId);
+            boolean locallyHidden = isLocallyHiddenPreview();
             if (lastDrawnSizeHash == sizeHash &&
                     lastDrawnMessageId == messageHash &&
                     lastDrawnTranslated == translated &&
+                    lastDrawnLocallyHidden == locallyHidden &&
                     lastDrawnDialogId == currentDialogId &&
                     lastDrawnDialogIsFolder == dialog.isFolder &&
                     lastDrawnReadState == readHash &&
@@ -6408,6 +6443,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             lastDrawnPinned = drawPin;
             lastDrawnHasCall = hasCall;
             lastDrawnTranslated = translated;
+            lastDrawnLocallyHidden = locallyHidden;
 
             return true;
         }
