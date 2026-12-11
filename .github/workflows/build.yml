@@ -44,10 +44,13 @@ jobs:
       GIT_CONFIG_VALUE_0: 'true'
     defaults:
       run:
-        shell: powershell
+        # Allow locally generated CI scripts only for this PowerShell process.
+        # Group Policy and Windows Code Integrity remain in force.
+        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "{0}"
     steps:
       - name: Check isolated toolchain
         run: |
+          $ErrorActionPreference = 'Stop'
           $required = @(
             "$env:JAVA_HOME\bin\java.exe",
             "$env:ANDROID_HOME\platforms\android-36\android.jar",
@@ -88,10 +91,12 @@ jobs:
           clean: false
       - name: Fetch upstream build dependencies
         run: |
+          $ErrorActionPreference = 'Stop'
           git submodule update --init --recursive --depth 1 --jobs 8
           if ($LASTEXITCODE -ne 0) { throw 'Submodule checkout failed' }
       - name: Configure SDK paths in the checkout
         run: |
+          $ErrorActionPreference = 'Stop'
           # The checkout is supplied by the runner, regardless of its display name.
           # Java properties accept forward slashes; avoid Windows backslash escapes.
           $sdkPath = $env:ANDROID_HOME.Replace('\', '/')
@@ -119,6 +124,7 @@ jobs:
           cache-disabled: true
       - name: Verify the Android manifest reader
         run: |
+          $ErrorActionPreference = 'Stop'
           $verify = Join-Path $env:RUNNER_TEMP 'verify-update'
           New-Item -ItemType Directory -Force -Path $verify | Out-Null
           $jar = Join-Path $verify 'json.jar'
@@ -132,6 +138,7 @@ jobs:
         env:
           QUIETRA_TEST_API: ${{ inputs.test_api || false }}
         run: |
+          $ErrorActionPreference = 'Stop'
           # Avoid uploading a stale APK if Gradle fails.
           & .\gradlew.bat --build-cache :TMessagesProj_AppStandalone:assembleAfatDebug -PmodValidationAbi=arm64-v8a "-PmodTestApi=$env:QUIETRA_TEST_API"
           if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }
