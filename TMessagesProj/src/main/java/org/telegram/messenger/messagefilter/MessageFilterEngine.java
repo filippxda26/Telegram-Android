@@ -62,7 +62,9 @@ public final class MessageFilterEngine {
                     if (segment.isEmpty()) continue;
                     if (matches(segment)) {
                         removed = true;
-                    } else {
+                        segment = visibleClauses(segment);
+                    }
+                    if (!segment.isEmpty()) {
                         if (visibleLine.length() > 0) visibleLine.append(' ');
                         visibleLine.append(segment);
                     }
@@ -73,6 +75,46 @@ public final class MessageFilterEngine {
                 visible.append(visibleLine);
             }
         }
+        String result = visible.toString();
+        return removed && !matches(result) ? result : "";
+    }
+
+    // A comma followed by an adversative conjunction can introduce unrelated
+    // practical information in the same sentence. Do not split ordinary commas.
+    private static final java.util.regex.Pattern CLAUSE_BOUNDARY =
+            java.util.regex.Pattern.compile(",[\\t ]*(?=(?:но|а|однако|зато|but|however|yet)(?:[\\t ]|$))",
+                    java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+
+    private String visibleClauses(String sentence) {
+        java.util.regex.Matcher boundary = CLAUSE_BOUNDARY.matcher(sentence);
+        StringBuilder visible = new StringBuilder();
+        int start = 0;
+        int previousEnd = 0;
+        boolean previousKept = false;
+        boolean removed = false;
+        while (true) {
+            boolean hasBoundary = boundary.find();
+            int end = hasBoundary ? boundary.start() : sentence.length();
+            String clause = sentence.substring(start, end).trim();
+            boolean keep = !clause.isEmpty() && !matches(clause);
+            if (keep) {
+                if (visible.length() > 0) {
+                    if (previousKept) {
+                        visible.append(sentence, previousEnd, start);
+                    } else {
+                        visible.append(' ');
+                    }
+                }
+                visible.append(clause);
+            } else if (!clause.isEmpty()) {
+                removed = true;
+            }
+            previousKept = keep;
+            previousEnd = end;
+            if (!hasBoundary) break;
+            start = boundary.end();
+        }
+        // Rules that match only across clause boundaries must not be bypassed.
         String result = visible.toString();
         return removed && !matches(result) ? result : "";
     }
