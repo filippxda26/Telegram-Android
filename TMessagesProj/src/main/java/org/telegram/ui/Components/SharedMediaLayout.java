@@ -89,6 +89,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.messagefilter.LocalMessageFilter;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
@@ -1731,7 +1732,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             .add(NotificationCenter.dialogsNeedReload)
             .add(NotificationCenter.starUserGiftsLoaded)
             .add(NotificationCenter.updatedChatRanks)
-            .add(NotificationCenter.didUpdatePollResults);
+            .add(NotificationCenter.didUpdatePollResults)
+            .add(NotificationCenter.localMessageFilterUpdated)
+            .add(NotificationCenter.fileLoaded);
 
         for (int a = 0; a < 10; a++) {
             //cellCache.add(new SharedPhotoVideoCell(context));
@@ -4919,6 +4922,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     public void onDestroy() {
+        AndroidUtilities.cancelRunOnUIThread(refreshLocalMediaFilter);
         observersGroup.removeAllObservers();
 
         if (storiesAdapter != null && storiesAdapter.storiesList != null) {
@@ -6018,8 +6022,22 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
     }
 
+    private final Runnable refreshLocalMediaFilter = () -> {
+        updateAdapters();
+        if (linksSearchAdapter != null) linksSearchAdapter.notifyDataSetChanged();
+        if (documentsSearchAdapter != null) documentsSearchAdapter.notifyDataSetChanged();
+        if (audioSearchAdapter != null) audioSearchAdapter.notifyDataSetChanged();
+    };
+
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.localMessageFilterUpdated || id == NotificationCenter.fileLoaded) {
+            if (LocalMessageFilter.settings(getContext(), account).enabled()) {
+                AndroidUtilities.cancelRunOnUIThread(refreshLocalMediaFilter);
+                AndroidUtilities.runOnUIThread(refreshLocalMediaFilter, 100);
+            }
+            return;
+        }
         if (id == NotificationCenter.mediaDidLoad) {
             long uid = (Long) args[0];
             int guid = (Integer) args[3];
@@ -7509,7 +7527,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     private boolean onItemLongClick(MessageObject item, View view, int a, boolean allowStoryPreview) {
-        if (isActionModeShowed || profileActivity.getParentActivity() == null || item == null) {
+        if (isActionModeShowed || profileActivity.getParentActivity() == null || item == null
+                || LocalMessageFilter.hides(getContext(), item)) {
             return false;
         }
         if (storiesContainer != null && storiesContainer.isReordering()) {
@@ -7681,7 +7700,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     private void onItemClick(int index, View view, MessageObject message, int a, int selectedMode) {
-        if (message == null || photoVideoChangeColumnsAnimation) {
+        if (message == null || photoVideoChangeColumnsAnimation || LocalMessageFilter.hides(getContext(), message)) {
             return;
         }
         if (storiesContainer != null && storiesContainer.isReordering()) {
@@ -7919,7 +7938,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             if (sharedMediaData[3].sections.size() == 0 && !sharedMediaData[3].loading) {
                 return false;
             }
-            return section == 0 || row != 0;
+            return holder.getItemViewType() != VIEW_TYPE_LOCAL_HIDDEN && (section == 0 || row != 0);
         }
 
         @Override
@@ -7961,6 +7980,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            if (viewType == VIEW_TYPE_LOCAL_HIDDEN) {
+                return new RecyclerListView.Holder(LocalMessageFilter.hiddenRow(parent.getContext()));
+            }
             View view;
             switch (viewType) {
                 case VIEW_TYPE_LINK_DATE:
@@ -7990,6 +8012,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         @Override
         public void onBindViewHolder(int section, int position, RecyclerView.ViewHolder holder) {
+            if (holder.getItemViewType() == VIEW_TYPE_LOCAL_HIDDEN) return;
             if (holder.getItemViewType() != VIEW_TYPE_LINK_LOADING && holder.getItemViewType() != VIEW_TYPE_LINK_EMPTY) {
                 String name = sharedMediaData[3].sections.get(section);
                 ArrayList<MessageObject> messageObjects = sharedMediaData[3].sectionArrays.get(name);
@@ -8031,7 +8054,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 if (section != 0 && position == 0) {
                     return VIEW_TYPE_LINK_DATE;
                 } else {
-                    return VIEW_TYPE_LINK;
+                    ArrayList<MessageObject> list = sharedMediaData[3].sectionArrays.get(sharedMediaData[3].sections.get(section));
+                    int index = position - (section == 0 ? 0 : 1);
+                    return index >= 0 && index < list.size() && LocalMessageFilter.hides(mContext, list.get(index))
+                            ? VIEW_TYPE_LOCAL_HIDDEN : VIEW_TYPE_LINK;
                 }
             }
             return VIEW_TYPE_LINK_LOADING;
@@ -8062,7 +8088,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            return true;
+            return holder.getItemViewType() != VIEW_TYPE_LOCAL_HIDDEN;
         }
 
         @Override
@@ -8093,6 +8119,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            if (viewType == VIEW_TYPE_LOCAL_HIDDEN) {
+                return new RecyclerListView.Holder(LocalMessageFilter.hiddenRow(parent.getContext()));
+            }
             View view;
             switch (viewType) {
                 case VIEW_TYPE_DOCUMENT:
@@ -8153,6 +8182,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            if (holder.getItemViewType() == VIEW_TYPE_LOCAL_HIDDEN) return;
             ArrayList<MessageObject> messageObjects = sharedMediaData[currentType].messages;
             switch (holder.getItemViewType()) {
                 case VIEW_TYPE_DOCUMENT: {
@@ -8189,6 +8219,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 return VIEW_TYPE_DOCUMENT_EMPTY;
             }
             if (position >= sharedMediaData[currentType].startOffset && position < sharedMediaData[currentType].startOffset + sharedMediaData[currentType].messages.size()) {
+                if (LocalMessageFilter.hides(mContext, sharedMediaData[currentType].messages.get(position - sharedMediaData[currentType].startOffset))) {
+                    return VIEW_TYPE_LOCAL_HIDDEN;
+                }
                 if (currentType == 2 || currentType == 4) {
                     return VIEW_TYPE_AUDIO;
                 } else {
@@ -8384,6 +8417,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     public static final int VIEW_TYPE_SEARCH_SAVED_DIALOG = 23;
     public static final int VIEW_TYPE_SEARCH_DOCUMENT = 24;
     public static final int VIEW_TYPE_GROUP_CREATE = 25;
+    private static final int VIEW_TYPE_LOCAL_HIDDEN = 101;
 
     private class SharedPhotoVideoAdapter extends RecyclerListView.FastScrollAdapter {
 
@@ -8493,8 +8527,15 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 } else {
                     parentCount = animateToColumnsCount;
                 }
+                cell.setVisibility(View.VISIBLE);
                 if (index >= 0 && index < messageObjects.size()) {
                     MessageObject messageObject = messageObjects.get(index);
+                    if (LocalMessageFilter.hides(mContext, messageObject)) {
+                        cell.setMessageObject(null, parentCount);
+                        cell.setChecked(false, false);
+                        cell.setVisibility(View.INVISIBLE);
+                        return;
+                    }
                     boolean animated = messageObject.getId() == oldMessageId;
 
                     if (isActionModeShowed) {
@@ -9402,7 +9443,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            return 0 != searchResult.size() + globalSearch.size();
+            return holder.getItemViewType() != VIEW_TYPE_LOCAL_HIDDEN && 0 != searchResult.size() + globalSearch.size();
         }
 
         @Override
@@ -9436,6 +9477,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            if (viewType == VIEW_TYPE_LOCAL_HIDDEN) {
+                return new RecyclerListView.Holder(LocalMessageFilter.hiddenRow(parent.getContext()));
+            }
             View view;
             if (currentType == 1) {
                 view = new SharedDocumentCell(mContext, SharedDocumentCell.VIEW_TYPE_DEFAULT, resourcesProvider);
@@ -9466,6 +9510,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+            if (holder.getItemViewType() == VIEW_TYPE_LOCAL_HIDDEN) return;
             if (currentType == 1) {
                 if (!(holder.itemView instanceof SharedDocumentCell)) return;
                 SharedDocumentCell sharedDocumentCell = (SharedDocumentCell) holder.itemView;
@@ -9501,7 +9546,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         @Override
         public int getItemViewType(int i) {
-            return VIEW_TYPE_SEARCH_DOCUMENT;
+            return LocalMessageFilter.hides(mContext, getItem(i)) ? VIEW_TYPE_LOCAL_HIDDEN : VIEW_TYPE_SEARCH_DOCUMENT;
         }
     }
 
@@ -9518,7 +9563,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             if (sharedMediaData[5].messages.size() == 0 && !sharedMediaData[5].loading) {
                 return false;
             }
-            return true;
+            return holder.getItemViewType() != VIEW_TYPE_LOCAL_HIDDEN;
         }
 
         @Override
@@ -9539,11 +9584,16 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             if (sharedMediaData[5].messages.size() == 0 && !sharedMediaData[5].loading) {
                 return VIEW_TYPE_GIF_LOADING;
             }
-            return VIEW_TYPE_GIF;
+            return position >= 0 && position < sharedMediaData[5].messages.size()
+                    && LocalMessageFilter.hides(mContext, sharedMediaData[5].messages.get(position))
+                    ? VIEW_TYPE_LOCAL_HIDDEN : VIEW_TYPE_GIF;
         }
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            if (viewType == VIEW_TYPE_LOCAL_HIDDEN) {
+                return new RecyclerListView.Holder(LocalMessageFilter.hiddenRow(parent.getContext()));
+            }
             if (viewType == VIEW_TYPE_GIF_LOADING) {
                 View emptyStubView = createEmptyStubView(mContext, 5, dialog_id, resourcesProvider);
                 emptyStubView.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

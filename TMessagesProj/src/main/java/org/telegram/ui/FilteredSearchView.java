@@ -44,6 +44,7 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.messagefilter.LocalMessageFilter;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
@@ -1071,6 +1072,11 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                     int index = position * columnsCount + a;
                     if (index < messageObjects.size()) {
                         MessageObject messageObject = messageObjects.get(index);
+                        if (LocalMessageFilter.hides(mContext, messageObject)) {
+                            cell.setItem(a, index, null);
+                            cell.setChecked(a, false, false);
+                            continue;
+                        }
                         cell.setItem(a, messages.indexOf(messageObject), messageObject);
                         if (uiCallback.actionModeShowing()) {
                             messageHashIdTmp.set(messageObject.getId(), messageObject.getDialogId());
@@ -1113,13 +1119,14 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
         }
     }
 
+    private static final int VIEW_TYPE_LOCAL_HIDDEN = 101;
     private boolean useFromUserAsAvatar;
     public void setUseFromUserAsAvatar(boolean value) {
         useFromUserAsAvatar = value;
     }
 
     private void onItemClick(int index, View view, MessageObject message, int a) {
-        if (message == null) {
+        if (message == null || LocalMessageFilter.hides(getContext(), message)) {
             return;
         }
         if (uiCallback.actionModeShowing()) {
@@ -1252,7 +1259,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder, int section, int row) {
-            return true;
+            return holder.getItemViewType() != VIEW_TYPE_LOCAL_HIDDEN;
         }
 
         @Override
@@ -1297,6 +1304,9 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            if (viewType == VIEW_TYPE_LOCAL_HIDDEN) {
+                return new RecyclerListView.Holder(LocalMessageFilter.hiddenRow(parent.getContext()));
+            }
             View view;
             switch (viewType) {
                 case 0:
@@ -1320,6 +1330,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
 
         @Override
         public void onBindViewHolder(int section, int position, RecyclerView.ViewHolder holder) {
+            if (holder.getItemViewType() == VIEW_TYPE_LOCAL_HIDDEN) return;
             if (holder.getItemViewType() != 2) {
                 String name = sections.get(section);
                 ArrayList<MessageObject> messageObjects = sectionArrays.get(name);
@@ -1362,6 +1373,11 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                 if (section != 0 && position == 0) {
                     return 0;
                 }
+                ArrayList<MessageObject> list = sectionArrays.get(sections.get(section));
+                int index = position - (section == 0 ? 0 : 1);
+                if (index >= 0 && index < list.size() && LocalMessageFilter.hides(mContext, list.get(index))) {
+                    return VIEW_TYPE_LOCAL_HIDDEN;
+                }
                 return 1;
             }
             return 2;
@@ -1391,7 +1407,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder, int section, int row) {
-            return section == 0 || row != 0;
+            return holder.getItemViewType() != VIEW_TYPE_LOCAL_HIDDEN && (section == 0 || row != 0);
         }
 
         @Override
@@ -1439,6 +1455,9 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            if (viewType == VIEW_TYPE_LOCAL_HIDDEN) {
+                return new RecyclerListView.Holder(LocalMessageFilter.hiddenRow(parent.getContext()));
+            }
             View view;
             switch (viewType) {
                 case 0:
@@ -1485,6 +1504,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
 
         @Override
         public void onBindViewHolder(int section, int position, RecyclerView.ViewHolder holder) {
+            if (holder.getItemViewType() == VIEW_TYPE_LOCAL_HIDDEN) return;
             if (holder.getItemViewType() != 2) {
                 String name = sections.get(section);
                 ArrayList<MessageObject> messageObjects = sectionArrays.get(name);
@@ -1550,6 +1570,11 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
             if (section < sections.size()) {
                 if (section != 0 && position == 0) {
                     return 0;
+                }
+                ArrayList<MessageObject> list = sectionArrays.get(sections.get(section));
+                int index = position - (section == 0 ? 0 : 1);
+                if (index >= 0 && index < list.size() && LocalMessageFilter.hides(mContext, list.get(index))) {
+                    return VIEW_TYPE_LOCAL_HIDDEN;
                 } else {
                     if (currentType == 2 || currentType == 4) {
                         return 3;
@@ -1591,16 +1616,32 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         NotificationCenter.getInstance(lastAccount = UserConfig.selectedAccount).addWeakObserver(this, NotificationCenter.emojiLoaded);
+        NotificationCenter.getInstance(lastAccount).addWeakObserver(this, NotificationCenter.localMessageFilterUpdated);
+        NotificationCenter.getInstance(lastAccount).addWeakObserver(this, NotificationCenter.fileLoaded);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         NotificationCenter.getInstance(lastAccount).removeObserver(this, NotificationCenter.emojiLoaded);
+        NotificationCenter.getInstance(lastAccount).removeObserver(this, NotificationCenter.localMessageFilterUpdated);
+        NotificationCenter.getInstance(lastAccount).removeObserver(this, NotificationCenter.fileLoaded);
+        AndroidUtilities.cancelRunOnUIThread(refreshLocalSearch);
     }
+
+    private final Runnable refreshLocalSearch = () -> {
+        if (adapter != null) adapter.notifyDataSetChanged();
+    };
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.localMessageFilterUpdated || id == NotificationCenter.fileLoaded) {
+            if (LocalMessageFilter.settings(getContext(), account).enabled()) {
+                AndroidUtilities.cancelRunOnUIThread(refreshLocalSearch);
+                AndroidUtilities.runOnUIThread(refreshLocalSearch, 100);
+            }
+            return;
+        }
         if (id == NotificationCenter.emojiLoaded) {
             int n = recyclerListView.getChildCount();
             for (int i = 0; i < n; i++) {
@@ -1613,6 +1654,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
     }
 
     private boolean onItemLongClick(MessageObject item, View view, int a) {
+        if (item == null || LocalMessageFilter.hides(getContext(), item)) return false;
         if (!uiCallback.actionModeShowing()) {
             uiCallback.showActionMode();
         }

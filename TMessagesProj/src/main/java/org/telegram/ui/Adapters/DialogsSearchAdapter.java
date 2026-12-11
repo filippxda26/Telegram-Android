@@ -40,6 +40,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.messagefilter.LocalMessageFilter;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
@@ -90,6 +91,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     public final static int VIEW_TYPE_INVITE_CONTACT_CELL = 8;
     public final static int VIEW_TYPE_PUBLIC_POST = 9;
     public final static int VIEW_TYPE_EMPTY_RESULT = 10;
+    private static final int VIEW_TYPE_LOCAL_HIDDEN = 101;
 
     public static enum Filter {
         All(0, R.string.SearchMessagesFilterAll, R.string.SearchMessagesFilterAllFrom),
@@ -1616,13 +1618,14 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     @Override
     public boolean isEnabled(RecyclerView.ViewHolder holder) {
         int type = holder.getItemViewType();
-        return type != 1 && type != 4 && type != VIEW_TYPE_EMPTY_RESULT;
+        return type != 1 && type != 4 && type != VIEW_TYPE_EMPTY_RESULT && type != VIEW_TYPE_LOCAL_HIDDEN;
     }
 
     private EmptyLayout messagesEmptyLayout;
 
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+        if (viewType == VIEW_TYPE_LOCAL_HIDDEN) return new RecyclerListView.Holder(LocalMessageFilter.hiddenRow(parent.getContext()));
         View view;
         switch (viewType) {
             case VIEW_TYPE_PROFILE_CELL:
@@ -1731,6 +1734,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
     @Override
     public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+        if (holder.getItemViewType() == VIEW_TYPE_LOCAL_HIDDEN) return;
         switch (holder.getItemViewType()) {
             case VIEW_TYPE_PROFILE_CELL: {
                 ProfileSearchCell cell = (ProfileSearchCell) holder.itemView;
@@ -2211,6 +2215,17 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
     @Override
     public int getItemViewType(int i) {
+        int type = getUnfilteredItemViewType(i);
+        if (type == VIEW_TYPE_DIALOG_CELL || type == VIEW_TYPE_PUBLIC_POST) {
+            Object item = getItem(i);
+            if (item instanceof MessageObject && LocalMessageFilter.hides(mContext, (MessageObject) item)) {
+                return VIEW_TYPE_LOCAL_HIDDEN;
+            }
+        }
+        return type;
+    }
+
+    private int getUnfilteredItemViewType(int i) {
         if (!searchResultHashtags.isEmpty()) {
             return i == 0 ? VIEW_TYPE_GRAY_SECTION : VIEW_TYPE_HASHTAG_CELL;
         }

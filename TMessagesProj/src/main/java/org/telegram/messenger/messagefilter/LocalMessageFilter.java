@@ -97,6 +97,14 @@ public final class LocalMessageFilter {
         return filter.hides(message.getDialogId(), message.getId(), message.messageOwner.date, text);
     }
 
+    public static android.view.View hiddenRow(Context context) {
+        android.view.View view = new android.view.View(context);
+        view.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0));
+        view.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return view;
+    }
+
     /** Hide the complete album to preserve the original grid; exceptions win for the album. */
     public static boolean hidesAlbum(Context context, List<MessageObject> messages) {
         if (messages == null || messages.isEmpty()) return false;
