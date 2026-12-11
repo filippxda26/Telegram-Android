@@ -40416,7 +40416,10 @@ public class ChatActivity extends BaseFragment implements
                 setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), 0);
                 return;
             }
-            bubble.setMaxWidth(Math.max(dp(80), MeasureSpec.getSize(widthMeasureSpec) - dp(64)));
+            int maxWidth = Math.max(dp(80), MeasureSpec.getSize(widthMeasureSpec) - dp(64));
+            if (bubble.getMaxWidth() != maxWidth) {
+                bubble.setMaxWidth(maxWidth);
+            }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
     }

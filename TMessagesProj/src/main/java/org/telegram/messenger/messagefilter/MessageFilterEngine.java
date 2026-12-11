@@ -56,13 +56,16 @@ public final class MessageFilterEngine {
             StringBuilder visibleLine = new StringBuilder();
             int start = sentences.first();
             for (int end = sentences.next(); end != BreakIterator.DONE; start = end, end = sentences.next()) {
-                String segment = line.substring(start, end).trim();
-                if (segment.isEmpty()) continue;
-                if (matches(segment)) {
-                    removed = true;
-                } else {
-                    if (visibleLine.length() > 0) visibleLine.append(' ');
-                    visibleLine.append(segment);
+                // A greeting followed by emoji often has no sentence punctuation.
+                for (String part : splitEmojiBoundaries(line.substring(start, end))) {
+                    String segment = part.trim();
+                    if (segment.isEmpty()) continue;
+                    if (matches(segment)) {
+                        removed = true;
+                    } else {
+                        if (visibleLine.length() > 0) visibleLine.append(' ');
+                        visibleLine.append(segment);
+                    }
                 }
             }
             if (visibleLine.length() > 0) {
@@ -72,6 +75,34 @@ public final class MessageFilterEngine {
         }
         String result = visible.toString();
         return removed && !matches(result) ? result : "";
+    }
+
+    // A conservative informal-chat boundary: an emoji/symbol at the end of
+    // a phrase, horizontal whitespace, then a new capitalized phrase.
+    private static List<String> splitEmojiBoundaries(String sentence) {
+        List<String> parts = new ArrayList<>();
+        int partStart = 0;
+        for (int i = 0; i < sentence.length();) {
+            int cp = sentence.codePointAt(i);
+            int next = i + Character.charCount(cp);
+            if ((cp == ' ' || cp == '\t') && i > partStart) {
+                int previous = sentence.codePointBefore(i);
+                int type = Character.getType(previous);
+                while (next < sentence.length()
+                        && (sentence.charAt(next) == ' ' || sentence.charAt(next) == '\t')) {
+                    next++;
+                }
+                if ((previous == 0xFE0F || type == Character.OTHER_SYMBOL
+                        || type == Character.MODIFIER_SYMBOL) && next < sentence.length()
+                        && Character.isUpperCase(sentence.codePointAt(next))) {
+                    parts.add(sentence.substring(partStart, i));
+                    partStart = next;
+                }
+            }
+            i = next;
+        }
+        parts.add(sentence.substring(partStart));
+        return parts;
     }
 
     public boolean matchesException(CharSequence text) {

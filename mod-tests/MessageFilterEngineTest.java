@@ -38,6 +38,8 @@ public final class MessageFilterEngineTest {
         MessageFilterEngine mixed = new MessageFilterEngine("Бог\n~библи[яиюе]", "срочно");
         check(mixed.visibleText("Доброе утро, сынок ❤️😘\nНемного из Библии прислала тебе. Сейчас сама читаю.")
                 .equals("Доброе утро, сынок ❤️😘\nСейчас сама читаю."));
+        check(mixed.visibleText("Доброе утро, сынок 🙏❤️😘 Немного из Библии прислала тебе. Сейчас сама читаю.")
+                .equals("Доброе утро, сынок 🙏❤️😘 Сейчас сама читаю."));
         check(mixed.visibleText("Бог").isEmpty());
         check(mixed.visibleText("Бог. Привет!").equals("Привет!"));
         check(mixed.visibleText("Привет!").equals("Привет!"));
