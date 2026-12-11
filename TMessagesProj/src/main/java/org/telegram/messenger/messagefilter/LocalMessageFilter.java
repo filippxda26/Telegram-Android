@@ -93,7 +93,7 @@ public final class LocalMessageFilter {
         String caption = caption(message);
         if (filter.matchesException(caption)) return false;
         String ocr = recognizedText(context, message, filter);
-        String text = ocr == null || ocr.isEmpty() ? caption : caption + "\n" + ocr;
+        String text = ocr == null || ocr.isEmpty() ? caption : caption.isEmpty() ? ocr : caption + "\n" + ocr;
         return filter.hides(message.getDialogId(), message.getId(), message.messageOwner.date, text);
     }
 
@@ -140,7 +140,7 @@ public final class LocalMessageFilter {
             FilterSettings filter = settings(context, message.currentAccount);
             String caption = caption(message);
             String ocr = recognizedText(context, message, filter);
-            String text = ocr == null || ocr.isEmpty() ? caption : caption + "\n" + ocr;
+            String text = ocr == null || ocr.isEmpty() ? caption : caption.isEmpty() ? ocr : caption + "\n" + ocr;
             if (filter.matchesException(text)) allowed = false;
             if (filter.hides(message.getDialogId(), message.getId(), message.messageOwner.date, text)) matched = true;
         }

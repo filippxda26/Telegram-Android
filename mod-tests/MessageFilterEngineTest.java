@@ -29,7 +29,7 @@ public final class MessageFilterEngineTest {
         check(notificationRules.matchesException("Срочно, позвони! Библия"));
         check(!notificationRules.matchesException("БИБЛИЯ"));
         check(!notificationRules.matchesException(null));
-        MessageFilterEngine photoRules = new MessageFilterEngine("~молитв\\p{L}*\n~bible\\\\.com", "срочно");
+        MessageFilterEngine photoRules = new MessageFilterEngine("~молитв\\p{L}*\n~bible\\.com", "срочно");
         check(photoRules.matches("Фото\nСильная молитва"));
         check(photoRules.matches("https://bible.com"));
         check(!photoRules.matches("Срочно\nСильная молитва"));
