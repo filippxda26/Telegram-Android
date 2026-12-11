@@ -28,46 +28,83 @@ permissions:
 
 jobs:
   android:
-    runs-on: ubuntu-latest
+    # Public repository: never run pull-request code on this persistent PC.
+    if: github.repository == 'filippxda26/Telegram-Android' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/integration')
+    runs-on: [self-hosted, Windows, X64, quietra-build-pc]
     timeout-minutes: 100
+    env:
+      JAVA_HOME: 'C:\ProgramData\Quietra\jdk-21'
+      ANDROID_HOME: 'C:\ProgramData\Quietra\android-sdk'
+      ANDROID_SDK_ROOT: 'C:\ProgramData\Quietra\android-sdk'
+      ANDROID_USER_HOME: 'C:\ProgramData\Quietra\android-user'
+      GRADLE_USER_HOME: 'C:\ProgramData\Quietra\gradle-cache'
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: 'true'
+    defaults:
+      run:
+        shell: powershell
     steps:
+      - name: Check isolated toolchain
+        run: |
+          $required = @(
+            "$env:JAVA_HOME\bin\java.exe",
+            "$env:ANDROID_HOME\platforms\android-36\android.jar",
+            "$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat",
+            "$env:ANDROID_HOME\build-tools\36.0.0\aapt2.exe",
+            "$env:ANDROID_HOME\ndk\27.2.12479018\source.properties",
+            "$env:ANDROID_HOME\ndk\28.2.13676358\source.properties",
+            "$env:ANDROID_HOME\cmake\3.22.1\bin\cmake.exe"
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file. Run Quietra.bat on this PC." }
+          }
+          if (Test-Path "$env:ProgramFiles\Git\cmd\git.exe") {
+            "$env:ProgramFiles\Git\cmd" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          "$env:JAVA_HOME\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "$env:ANDROID_HOME\platform-tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+          # Keep Gradle/CMake intermediates in this dedicated trusted workspace.
+          clean: false
       - name: Fetch upstream build dependencies
-        run: git submodule update --init --recursive --depth 1 --jobs 8
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: ''
+        run: |
+          git submodule update --init --recursive --depth 1 --jobs 8
+          if ($LASTEXITCODE -ne 0) { throw 'Submodule checkout failed' }
       - uses: gradle/actions/setup-gradle@v5
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
-      - name: Install Android SDK packages
-        run: sdkmanager 'platform-tools' 'build-tools;36.0.0' 'platforms;android-36' 'ndk;27.2.12479018' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          cache-disabled: true
       - name: Verify the Android manifest reader
         run: |
-          mkdir -p "$RUNNER_TEMP/verify-update"
-          curl --fail --silent --show-error --location \
-            https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar \
-            --output "$RUNNER_TEMP/verify-update/json.jar"
-          dependencies="$RUNNER_TEMP/verify-update/json.jar:$ANDROID_HOME/platforms/android-36/android.jar"
-          javac -encoding UTF-8 -cp "$dependencies" -d "$RUNNER_TEMP/verify-update" \
-            TMessagesProj/src/main/java/org/telegram/messenger/modupdate/UpdateVerifier.java \
-            mod-tests/UpdateVerifierTest.java
-          java -cp "$RUNNER_TEMP/verify-update:$dependencies" UpdateVerifierTest
+          $verify = Join-Path $env:RUNNER_TEMP 'verify-update'
+          New-Item -ItemType Directory -Force -Path $verify | Out-Null
+          $jar = Join-Path $verify 'json.jar'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar' -OutFile $jar
+          $dependencies = "$jar;$env:ANDROID_HOME\platforms\android-36\android.jar"
+          & "$env:JAVA_HOME\bin\javac.exe" -encoding UTF-8 -cp $dependencies -d $verify TMessagesProj/src/main/java/org/telegram/messenger/modupdate/UpdateVerifier.java mod-tests/UpdateVerifierTest.java
+          if ($LASTEXITCODE -ne 0) { throw 'Manifest verifier compilation failed' }
+          & "$env:JAVA_HOME\bin\java.exe" -cp "$verify;$dependencies" UpdateVerifierTest
+          if ($LASTEXITCODE -ne 0) { throw 'Manifest verifier tests failed' }
       - name: Assemble and verify validation APK
+        env:
+          QUIETRA_TEST_API: ${{ inputs.test_api || false }}
         run: |
-          bash ./gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatDebug -PmodValidationAbi=arm64-v8a -PmodTestApi=${{ inputs.test_api || false }}
-          apk=TMessagesProj_AppStandalone/build/outputs/apk/afat/debug/app.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/sloy-badging.txt"
-          grep -F "package: name='io.github.filippxda26.sloy.web.dev'" "$RUNNER_TEMP/sloy-badging.txt"
-          grep -Fx "native-code: 'arm64-v8a'" "$RUNNER_TEMP/sloy-badging.txt"
+          # Avoid uploading a stale APK if Gradle fails.
+          & .\gradlew.bat --build-cache :TMessagesProj_AppStandalone:assembleAfatDebug -PmodValidationAbi=arm64-v8a "-PmodTestApi=$env:QUIETRA_TEST_API"
+          if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }
+          $apk = 'TMessagesProj_AppStandalone/build/outputs/apk/afat/debug/app.apk'
+          & "$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat" verify $apk
+          if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed' }
+          $badging = & "$env:ANDROID_HOME\build-tools\36.0.0\aapt2.exe" dump badging $apk
+          if ($LASTEXITCODE -ne 0) { throw 'APK metadata inspection failed' }
+          $badging | Set-Content -LiteralPath "$env:RUNNER_TEMP\sloy-badging.txt"
+          if (-not ($badging | Where-Object { $_.StartsWith("package: name='io.github.filippxda26.sloy.web.dev'") })) {
+            throw 'Unexpected validation APK package name'
+          }
+          if (-not ($badging -contains "native-code: 'arm64-v8a'")) { throw 'Unexpected APK ABI list' }
       - uses: actions/upload-artifact@v7
         with:
           name: android-arm64-test-apk
