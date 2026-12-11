@@ -1747,7 +1747,7 @@ public class ChatActivity extends BaseFragment implements
     RecyclerListView.OnItemLongClickListenerExtended onItemLongClickListener = new RecyclerListView.OnItemLongClickListenerExtended() {
         @Override
         public boolean onItemClick(View view, int position, float x, float y) {
-            if (isTryingTextSelection() || hasTextSelection() || inPreviewMode || isInsideContainer) {
+            if (view instanceof PartiallyFilteredMessageCell || isTryingTextSelection() || hasTextSelection() || inPreviewMode || isInsideContainer) {
                 return false;
             }
             wasManualScroll = true;
@@ -1856,7 +1856,7 @@ public class ChatActivity extends BaseFragment implements
                 int i = position - chatAdapter.messagesStartRow;
                 if (i >= 0 && i < messages.size()) {
                     MessageObject messageObject = messages.get(i);
-                    if (messageObject.contentType == 0) {
+                    if (messageObject.contentType == 0 && !chatAdapter.isLocallyHidden(messageObject)) {
                         if (!unselect && alreadySelectedMessagesIds.get(messageObject.getId(), null) == null) {
                             return true;
                         }
@@ -1905,7 +1905,7 @@ public class ChatActivity extends BaseFragment implements
     RecyclerListView.OnItemClickListenerExtended onItemClickListener = new RecyclerListView.OnItemClickListenerExtended() {
         @Override
         public void onItemClick(View view, int position, float x, float y) {
-            if (inPreviewMode) {
+            if (view instanceof PartiallyFilteredMessageCell || inPreviewMode) {
                 return;
             }
             wasManualScroll = true;
@@ -38609,6 +38609,7 @@ public class ChatActivity extends BaseFragment implements
 
     public class ChatActivityAdapter extends RecyclerAnimationScrollHelper.AnimatableAdapter {
         private static final int TYPE_LOCALLY_FILTERED = 101;
+        private static final int TYPE_LOCALLY_PARTIAL = 102;
         private boolean canFilter(MessageObject message) {
             return (chatMode == MODE_DEFAULT || chatMode == MODE_SEARCH) && currentEncryptedChat == null && getContext() != null
                     && message != null && message.messageOwner != null;
@@ -38860,14 +38861,16 @@ public class ChatActivity extends BaseFragment implements
             View view = null;
             if (viewType == TYPE_LOCALLY_FILTERED) {
                 view = new FilteredMessageCell(mContext);
-            } else if (viewType == 0) {
-                view = new ChatMessageCell(mContext, currentAccount, true, sharedResources, themeDelegate);
+            } else if (viewType == 0 || viewType == TYPE_LOCALLY_PARTIAL) {
+                view = viewType == TYPE_LOCALLY_PARTIAL
+                        ? new PartiallyFilteredMessageCell(mContext, sharedResources, themeDelegate)
+                        : new ChatMessageCell(mContext, currentAccount, true, sharedResources, themeDelegate);
                 ChatMessageCell chatMessageCell = (ChatMessageCell) view;
                 chatMessageCell.setResourcesProvider(themeDelegate);
                 chatMessageCell.shouldCheckVisibleOnScreen = false;
                 chatMessageCell.setDelegate(getChatMessageCellDelegate());
                 chatMessageCell.draftAnimationsPool = botDraftAnimationsPool;
-                if (currentEncryptedChat == null) {
+                if (currentEncryptedChat == null && viewType != TYPE_LOCALLY_PARTIAL) {
                     chatMessageCell.setAllowAssistant(true);
                 }
             } else if (viewType == 1) {
@@ -39332,7 +39335,7 @@ public class ChatActivity extends BaseFragment implements
                 View view = holder.itemView;
 
                 if (view instanceof FilteredMessageCell) {
-                    ((FilteredMessageCell) view).bind(message);
+                    ((FilteredMessageCell) view).message = message;
                 } else if (view instanceof ChatMessageCell) {
                     scanCachedPhoto(message);
                     final ChatMessageCell messageCell = (ChatMessageCell) view;
@@ -39885,7 +39888,7 @@ public class ChatActivity extends BaseFragment implements
                 }
                 MessageObject message = messages.get(position - messagesStartRow);
                 if (isLocallyHidden(message)) {
-                    return TYPE_LOCALLY_FILTERED;
+                    return partialDisplayText(message) == null ? TYPE_LOCALLY_FILTERED : TYPE_LOCALLY_PARTIAL;
                 }
                 return message.contentType;
             } else if (position == botInfoRow) {
@@ -39929,7 +39932,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
-                if (message.updateTranslation(false)) {
+                if (!(messageCell instanceof PartiallyFilteredMessageCell) && message.updateTranslation(false)) {
                     messageCell.setMessageObject(message, messageCell.getCurrentMessagesGroup(), messageCell.isPinnedBottom(), messageCell.isPinnedTop(), messageCell.isFirstInChat(), messageCell.isLastInChatList());
                 } else {
                     MessageObject.GroupedMessages group = messageCell.getCurrentMessagesGroup();
@@ -40344,83 +40347,92 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
-    // A display-only projection: preserve the original MessageObject, adapter
-    // indices and read bookkeeping. The existing menu reveals the original.
-    private final class FilteredMessageCell extends FrameLayout {
+    private String partialDisplayText(MessageObject message) {
+        if (modShowHiddenMessages || chatMode != MODE_DEFAULT || currentUser == null
+                || currentChat != null || message == null || message.messageOwner == null
+                || message.type != MessageObject.TYPE_TEXT || message.getGroupId() != 0
+                || (message.messageOwner.media != null
+                    && !(message.messageOwner.media instanceof TLRPC.TL_messageMediaEmpty))
+                || message.messageOwner.reply_to != null || message.messageOwner.reply_markup != null
+                || message.messageOwner.fwd_from != null) {
+            return null;
+        }
+        String original = message.messageOwner.message;
+        String visible = messageFilterSettings().visibleText(message.getDialogId(),
+                message.getId(), message.messageOwner.date, original);
+        return visible == null || visible.isEmpty() || visible.equals(original) ? null : visible;
+    }
+
+    // Use Telegram's native bubble, emoji, font metrics and time layout. The
+    // projected object is private to this cell, never stored in chat history.
+    private final class PartiallyFilteredMessageCell extends ChatMessageCell {
+        private MessageObject original;
+        private MessageObject projection;
+
+        PartiallyFilteredMessageCell(Context context, ChatMessageSharedResources resources,
+                                     Theme.ResourcesProvider provider) {
+            super(context, ChatActivity.this.currentAccount, true, resources, provider);
+        }
+
+        @Override
+        public void setMessageObject(MessageObject message, MessageObject.GroupedMessages group,
+                                     boolean bottomNear, boolean topNear, boolean firstInChat, boolean lastInChatList) {
+            if (message != projection) {
+                original = message;
+            }
+            if (original == null) return;
+            String visible = partialDisplayText(original);
+            if (visible == null) {
+                // A stale partial holder can be rebound during an adapter update.
+                // Keep it invisible until the adapter replaces it with the correct row.
+                setVisibility(INVISIBLE);
+                return;
+            }
+            TLRPC.Message source = original.messageOwner;
+            TLRPC.TL_message local = new TLRPC.TL_message();
+            local.id = source.id;
+            local.dialog_id = original.getDialogId();
+            local.peer_id = source.peer_id;
+            local.from_id = source.from_id;
+            local.date = source.date;
+            local.out = source.out;
+            local.unread = source.unread;
+            local.send_state = source.send_state;
+            local.edit_date = source.edit_date;
+            local.edit_hide = source.edit_hide;
+            local.noforwards = source.noforwards;
+            local.silent = source.silent;
+            local.message = visible;
+            local.media = new TLRPC.TL_messageMediaEmpty();
+            // The original entities have offsets into the original text.
+            // Recreate ordinary emoji/link layout from the visible text instead.
+            projection = new MessageObject(original.currentAccount, local, true, false);
+            projection.stableId = original.stableId;
+            setVisibility(VISIBLE);
+            super.setMessageObject(projection, null, bottomNear, topNear, firstInChat, lastInChatList);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            // Actions must target the original, available through the reveal menu.
+            return false;
+        }
+    }
+
+    // Preserve indices and the original message for read/history bookkeeping.
+    private final class FilteredMessageCell extends View {
         private MessageObject message;
-        private final TextView bubble;
-        private boolean partial;
 
         FilteredMessageCell(Context context) {
             super(context);
             setFocusable(false);
             setClickable(false);
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            bubble = new TextView(context);
-            bubble.setPadding(dp(12), dp(8), dp(12), dp(8));
-            bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, SharedConfig.fontSize);
-            bubble.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            bubble.setVisibility(GONE);
-            addView(bubble, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
-        }
-
-        private void bind(MessageObject message) {
-            this.message = message;
-            partial = false;
-            bubble.setText("");
-            bubble.setVisibility(GONE);
-            // Only ordinary text in one-to-one chats can use this simple row.
-            // Albums, media, reply previews and group attribution retain the
-            // existing whole-message hide, rather than expose unfiltered data.
-            if (!modShowHiddenMessages && chatMode == MODE_DEFAULT && currentUser != null
-                    && currentChat == null && message.type == MessageObject.TYPE_TEXT
-                    && message.getGroupId() == 0
-                    && (message.messageOwner.media == null
-                        || message.messageOwner.media instanceof TLRPC.TL_messageMediaEmpty)
-                    && message.messageOwner.reply_to == null
-                    && message.messageOwner.reply_markup == null
-                    && message.messageOwner.fwd_from == null) {
-                String original = message.messageOwner.message;
-                String visible = messageFilterSettings().visibleText(message.getDialogId(),
-                        message.getId(), message.messageOwner.date, original);
-                if (visible != null && !visible.isEmpty() && !visible.equals(original)) {
-                    partial = true;
-                    boolean outgoing = message.isOutOwner();
-                    bubble.setTextColor(getThemedColor(outgoing
-                            ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn));
-                    android.graphics.drawable.GradientDrawable background =
-                            new android.graphics.drawable.GradientDrawable();
-                    background.setColor(getThemedColor(outgoing ? Theme.key_chat_outBubble : Theme.key_chat_inBubble));
-                    background.setCornerRadius(dp(14));
-                    bubble.setBackground(background);
-                    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bubble.getLayoutParams();
-                    lp.gravity = outgoing ? Gravity.RIGHT : Gravity.LEFT;
-                    lp.setMargins(dp(10), dp(2), dp(10), dp(2));
-                    bubble.setLayoutParams(lp);
-                    String time = android.text.format.DateFormat.getTimeFormat(getContext()).format(
-                            new java.util.Date(message.messageOwner.date * 1000L));
-                    android.text.SpannableString text = new android.text.SpannableString(visible + "\n" + time);
-                    text.setSpan(new android.text.style.RelativeSizeSpan(0.75f),
-                            visible.length() + 1, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    bubble.setText(text);
-                    bubble.setVisibility(VISIBLE);
-                }
-            }
-            requestLayout();
         }
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            if (!partial) {
-                setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), 0);
-                return;
-            }
-            int maxWidth = Math.max(dp(80), MeasureSpec.getSize(widthMeasureSpec) - dp(64));
-            if (bubble.getMaxWidth() != maxWidth) {
-                bubble.setMaxWidth(maxWidth);
-            }
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), 0);
         }
     }
 
