@@ -1667,6 +1667,8 @@ public class NotificationsController extends BaseController implements Notificat
             personalCount = 0;
             SharedPreferences preferences = getAccountInstance().getNotificationsSettings();
             LongSparseArray<Boolean> settingsCache = new LongSparseArray<>();
+            // Full messages take precedence over cached push placeholders for the same message.
+            LongSparseArray<SparseBooleanArray> filteredLoaded = new LongSparseArray<>();
 
             if (messages != null) {
                 for (int a = 0; a < messages.size(); a++) {
@@ -1691,6 +1693,13 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                     MessageObject messageObject = new MessageObject(currentAccount, message, false, false);
                     if (hidesNotification(messageObject)) {
+                        long filteredDialogId = messageObject.getDialogId();
+                        SparseBooleanArray filteredIds = filteredLoaded.get(filteredDialogId);
+                        if (filteredIds == null) {
+                            filteredIds = new SparseBooleanArray();
+                            filteredLoaded.put(filteredDialogId, filteredIds);
+                        }
+                        filteredIds.put(messageObject.getId(), true);
                         forgetFilteredPush(messageObject);
                         continue;
                     }
@@ -1764,7 +1773,10 @@ public class NotificationsController extends BaseController implements Notificat
             if (push != null) {
                 for (int a = 0; a < push.size(); a++) {
                     MessageObject messageObject = push.get(a);
-                    if (hidesNotification(messageObject)) {
+                    SparseBooleanArray filteredIds = filteredLoaded.get(messageObject.getDialogId());
+                    if (hidesNotification(messageObject) || filteredIds != null && filteredIds.get(messageObject.getId()) &&
+                            !messageObject.isReactionPush && !messageObject.isStoryReactionPush &&
+                            !messageObject.isStoryPush && !messageObject.isOauthPush) {
                         forgetFilteredPush(messageObject);
                         continue;
                     }
