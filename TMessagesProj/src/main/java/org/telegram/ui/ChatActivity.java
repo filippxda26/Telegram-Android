@@ -1741,16 +1741,25 @@ public class ChatActivity extends BaseFragment implements
     private final static int chat_menu_topic_create = 73;
     private final static int chat_menu_topics_panel = 75;
     private final static int mod_toggle_hidden_messages = 890;
+    private static final int MOD_OPTION_SHOW_ORIGINAL = -890;
 
     private final static int id_chat_compose_panel = 1000;
 
     RecyclerListView.OnItemLongClickListenerExtended onItemLongClickListener = new RecyclerListView.OnItemLongClickListenerExtended() {
         @Override
         public boolean onItemClick(View view, int position, float x, float y) {
-            if (view instanceof PartiallyFilteredMessageCell || isTryingTextSelection() || hasTextSelection() || inPreviewMode || isInsideContainer) {
+            if (isTryingTextSelection() || hasTextSelection() || inPreviewMode || isInsideContainer) {
                 return false;
             }
             wasManualScroll = true;
+            if (view instanceof PartiallyFilteredMessageCell) {
+                // The native cell is only a local display projection. Use the
+                // single-message menu, not projection-based multiselect.
+                if (actionBar.isActionModeShowed() || isReport() || view.getVisibility() != View.VISIBLE) {
+                    return false;
+                }
+                return createMenu(view, true, true, x, y, true);
+            }
             boolean result = true;
             boolean showMenu = true;
             if (view instanceof ChatActionCell) {
@@ -32401,7 +32410,13 @@ public class ChatActivity extends BaseFragment implements
 
         MessageObject message;
         MessageObject primaryMessage;
-        if (v instanceof ChatMessageCell) {
+        final boolean locallyPartial = v instanceof PartiallyFilteredMessageCell;
+        if (locallyPartial) {
+            // Keep the filtered bubble on screen, but resolve all menu actions,
+            // permissions and reactions using the real message from history.
+            message = ((PartiallyFilteredMessageCell) v).original;
+            primaryMessage = message;
+        } else if (v instanceof ChatMessageCell) {
             message = ((ChatMessageCell) v).getMessageObject();
             primaryMessage = ((ChatMessageCell) v).getPrimaryMessageObject();
         } else if (v instanceof ChatActionCell) {
@@ -32662,6 +32677,19 @@ public class ChatActivity extends BaseFragment implements
                 selectedObject = message;
                 selectedObjectGroup = groupedMessages;
                 fillMessageMenu(primaryMessage, icons, items, options);
+                if (locallyPartial) {
+                    // Translation can reveal hidden text or automatically inspect
+                    // the original. Require an explicit reveal first.
+                    int translateIndex = options.indexOf(OPTION_TRANSLATE);
+                    if (translateIndex >= 0) {
+                        options.remove(translateIndex);
+                        items.remove(translateIndex);
+                        icons.remove(translateIndex);
+                    }
+                    items.add(0, getString(R.string.ShowOriginalButton));
+                    icons.add(0, R.drawable.menu_tag_filter);
+                    options.add(0, MOD_OPTION_SHOW_ORIGINAL);
+                }
             }
 
             if (selectedObject != null && selectedObject.isHiddenSensitive() && !selectedObject.isMediaSpoilersRevealed) {
@@ -33584,6 +33612,17 @@ public class ChatActivity extends BaseFragment implements
                     final int i = a;
                     cell.setOnClickListener(v1 -> {
                         if (selectedObject == null || i >= options.size()) {
+                            return;
+                        }
+                        if (options.get(i) == MOD_OPTION_SHOW_ORIGINAL) {
+                            if (getParentActivity() == null) return;
+                            final String originalText = selectedObject.messageOwner.message;
+                            closeMenu();
+                            showDialog(new AlertDialog.Builder(getParentActivity(), themeDelegate)
+                                    .setTitle(getString(R.string.EventLogOriginalMessages))
+                                    .setMessage(originalText)
+                                    .setPositiveButton(getString(R.string.Close), null)
+                                    .create());
                             return;
                         }
                         processSelectedOption(options.get(i));
@@ -40414,7 +40453,8 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            // Actions must target the original, available through the reveal menu.
+            // Let RecyclerListView handle the long press. Native cell gestures
+            // would otherwise act on the display-only projection.
             return false;
         }
     }
