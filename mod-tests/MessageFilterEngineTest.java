@@ -42,15 +42,18 @@ public final class MessageFilterEngineTest {
                 .equals("Доброе утро, сынок 🙏❤️😘 Сейчас сама читаю."));
         // A matched clause must not hide an unrelated invitation in the same sentence.
         check(mixed.visibleText("Бог тебя хранит, но если серьёзно — у бабушки день рождения в субботу, приезжай!")
-                .equals("но если серьёзно — у бабушки день рождения в субботу, приезжай!"));
-        check(mixed.visibleText("Бог тебя хранит, но приезжай....").equals("но приезжай...."));
+                .equals("Но если серьёзно — у бабушки день рождения в субботу, приезжай!"));
+        check(mixed.visibleText("Бог тебя хранит, но приезжай....").equals("Но приезжай...."));
         check(mixed.visibleText("Бог тебя хранит, НО приезжай!").equals("НО приезжай!"));
         check(mixed.visibleText("Приезжай, но Бог тебя хранит.").equals("Приезжай"));
         check(mixed.visibleText("Бог, но Библия").isEmpty());
-        check(mixed.visibleText("Бог, но приезжай, а потом позвони.").equals("но приезжай, а потом позвони."));
+        check(mixed.visibleText("Бог, но приезжай, а потом позвони.").equals("Но приезжай, а потом позвони."));
         check(mixed.visibleText("Приезжай, но не опаздывай!").equals("Приезжай, но не опаздывай!"));
         check(mixed.visibleText("Срочно, Бог тебя хранит, но приезжай!").equals("Срочно, Бог тебя хранит, но приезжай!"));
         check(new MessageFilterEngine("~Бог, но", "").visibleText("Бог, но приезжай!").isEmpty());
+        check(mixed.visibleText("привет, но Бог.").equals("привет"));
+        check(mixed.visibleText("доброе утро....").equals("доброе утро...."));
+        check(mixed.visibleText("Бог тебя хранит, но приезжай! 🙏❤️").equals("Но приезжай! 🙏❤️"));
         check(mixed.visibleText("Бог").isEmpty());
         check(mixed.visibleText("Бог. Привет!").equals("Привет!"));
         check(mixed.visibleText("Привет!").equals("Привет!"));
