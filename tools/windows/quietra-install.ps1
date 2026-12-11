@@ -163,10 +163,18 @@ if (Test-Path -LiteralPath $config) {
     $token = $null
     $gh = Get-Command gh.exe -ErrorAction SilentlyContinue
     if ($gh) {
-        & $gh.Source auth status 2>$null
-        if ($LASTEXITCODE -eq 0) {
-            $token = & $gh.Source api --method POST "/repos/$Repo/actions/runners/registration-token" --jq .token
-            if ($LASTEXITCODE -ne 0) { $token = $null }
+        # Windows PowerShell may treat native stderr as an error record.
+        # Always permit the interactive-token fallback after a CLI failure.
+        $previousErrorActionPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            & $gh.Source auth status 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                $token = & $gh.Source api --method POST "/repos/$Repo/actions/runners/registration-token" --jq .token
+                if ($LASTEXITCODE -ne 0) { $token = $null }
+            }
+        } finally {
+            $ErrorActionPreference = $previousErrorActionPreference
         }
     }
     if (-not $token) {
