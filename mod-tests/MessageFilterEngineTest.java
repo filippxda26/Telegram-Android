@@ -19,6 +19,14 @@ public final class MessageFilterEngineTest {
         check(new MessageFilterEngine("C++", "").matches("(c++)"));
         check(new MessageFilterEngine("amén", "").matches("AME\u0301N"));
 
+        // Notification text uses the same rules and exception precedence as the chat.
+        MessageFilterEngine notificationRules = new MessageFilterEngine("Библия\n~благословен.*", "срочно\nпозвони");
+        check(notificationRules.matches("БИБЛИЯ"));
+        check(notificationRules.matches("Благословенного утра"));
+        check(!notificationRules.matches("Доброе утро!"));
+        check(!notificationRules.matches("Срочно, позвони! Библия"));
+        check(!notificationRules.matches(null));
+
         boolean invalid = false;
         try {
             new MessageFilterEngine("~(", "");

@@ -1493,6 +1493,8 @@ public class PushListenerController {
                                         messageObject.messageOwner.reply_to.forum_topic = true;
                                         messageObject.messageOwner.reply_to.reply_to_top_id = topicId;
                                     }
+                                    messageObject.modFilterTextPush = loc_key.equals("MESSAGE_TEXT") ||
+                                            loc_key.equals("CHANNEL_MESSAGE_TEXT") || loc_key.equals("CHAT_MESSAGE_TEXT");
                                     messageObject.isStoryReactionPush = isStoryReaction;
                                     messageObject.isReactionPush = !messageObject.isStoryReactionPush && (loc_key.startsWith("REACT_") || loc_key.startsWith("CHAT_REACT_"));
                                     messageObject.isStoryPush = loc_key.equals("STORY_NOTEXT") || loc_key.equals("STORY_HIDDEN_AUTHOR");

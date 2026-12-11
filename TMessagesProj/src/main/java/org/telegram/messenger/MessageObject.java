@@ -214,6 +214,8 @@ public class MessageObject {
     public long extendedMediaLastCheckTime;
     public String customName;
     public boolean reactionsChanged;
+    // True only when the push payload contains actual message text, not a generated label.
+    public boolean modFilterTextPush;
     public boolean isReactionPush;
     public boolean isStoryReactionPush;
     public boolean isStoryPush, isStoryMentionPush, isStoryPushHidden, isLiveStoryPush;
