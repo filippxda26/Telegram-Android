@@ -95,8 +95,14 @@ filippxda26/Telegram-Android через Settings > Actions > Runners > New self-
 Не публикуйте токен. Установщик не меняет переменные окружения всей системы
 и не затрагивает Zanetra.
 
-После появления quietra-build-pc в статусе Online запустите Android validation
-build вручную, при необходимости с test_api. Workflow использует Windows
+После появления runner с меткой quietra-build-pc в статусе Online/Idle запустите
+Android validation build вручную, при необходимости с test_api. Имя runner может
+отличаться от метки (например, имя компьютера). Для уже зарегистрированного
+runner в C:\ProgramData\Quietra\runner без службы используйте run.cmd, не
+регистрируйте его повторно. Рабочий каталог определяется GITHUB_WORKSPACE;
+workflow генерирует local.properties в корне checkout и в Media3 со значением
+sdk.dir=C:/ProgramData/Quietra/android-sdk, независимо от старых настроек.
+Workflow использует Windows
 PowerShell, локальный GRADLE_USER_HOME, Gradle build cache и сохраняет
 промежуточные файлы CMake в рабочем каталоге. Gradle remote GitHub Actions
 cache отключён. modValidationAbi ограничивает также компиляцию CMake в

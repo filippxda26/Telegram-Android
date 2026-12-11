@@ -33,6 +33,7 @@ jobs:
     runs-on: [self-hosted, Windows, X64, quietra-build-pc]
     timeout-minutes: 100
     env:
+      QUIETRA_ROOT: 'C:\ProgramData\Quietra'
       JAVA_HOME: 'C:\ProgramData\Quietra\jdk-21'
       ANDROID_HOME: 'C:\ProgramData\Quietra\android-sdk'
       ANDROID_SDK_ROOT: 'C:\ProgramData\Quietra\android-sdk'
@@ -57,8 +58,23 @@ jobs:
             "$env:ANDROID_HOME\cmake\3.22.1\bin\cmake.exe"
           )
           foreach ($file in $required) {
-            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file. Run Quietra.bat on this PC." }
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file. Run Quietra.bat -SdkOnly on this PC." }
           }
+          foreach ($dir in @($env:GRADLE_USER_HOME, $env:ANDROID_USER_HOME)) {
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $probe = Join-Path $dir ("quietra-write-test-" + [Guid]::NewGuid().ToString('N'))
+            try {
+              [IO.File]::WriteAllText($probe, 'ok')
+            } finally {
+              if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Force }
+            }
+          }
+          Write-Host "Runner: $env:RUNNER_NAME"
+          Write-Host "Workspace: $env:GITHUB_WORKSPACE"
+          Write-Host "Runner temp: $env:RUNNER_TEMP"
+          Write-Host "Java: $env:JAVA_HOME"
+          Write-Host "Android SDK: $env:ANDROID_HOME"
+          Write-Host "Gradle cache: $env:GRADLE_USER_HOME"
           if (Test-Path "$env:ProgramFiles\Git\cmd\git.exe") {
             "$env:ProgramFiles\Git\cmd" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
@@ -74,6 +90,30 @@ jobs:
         run: |
           git submodule update --init --recursive --depth 1 --jobs 8
           if ($LASTEXITCODE -ne 0) { throw 'Submodule checkout failed' }
+      - name: Configure SDK paths in the checkout
+        run: |
+          # The checkout is supplied by the runner, regardless of its display name.
+          # Java properties accept forward slashes; avoid Windows backslash escapes.
+          $sdkPath = $env:ANDROID_HOME.Replace('\', '/')
+          $line = "sdk.dir=$sdkPath"
+          $rootProperties = Join-Path $env:GITHUB_WORKSPACE 'local.properties'
+          $mediaDirectory = Join-Path $env:GITHUB_WORKSPACE 'TMessagesProj_Modules\media'
+          if (-not (Test-Path -LiteralPath $mediaDirectory -PathType Container)) {
+            throw 'Media3 submodule directory is missing'
+          }
+          $mediaProperties = Join-Path $mediaDirectory 'local.properties'
+          # local.properties is machine-specific, ignored by Git, and generated in CI.
+          foreach ($file in @($rootProperties, $mediaProperties)) {
+            if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+              throw "Refusing to overwrite a linked properties file: $file"
+            }
+            $previous = if (Test-Path -LiteralPath $file -PathType Leaf) { [IO.File]::ReadAllText($file) } else { '' }
+            $content = "$line`n"
+            if ($previous -ne $content) {
+              [IO.File]::WriteAllText($file, $content, [Text.Encoding]::ASCII)
+            }
+            Write-Host "$file -> $line"
+          }
       - uses: gradle/actions/setup-gradle@v5
         with:
           cache-disabled: true
