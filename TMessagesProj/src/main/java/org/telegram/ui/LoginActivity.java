@@ -3092,8 +3092,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
             String phone = PhoneFormat.stripExceptNumbers("" + codeField.getText() + phoneField.getText());
             if (BuildConfig.MOD_TEST_API && activityMode == MODE_LOGIN &&
-                    (!getConnectionsManager().isTestBackend() || !phone.matches("99966[1-3][0-9]{4}"))) {
-                needShowAlert(getString(R.string.DebugTestBackend), "Enable the test server and use a test number (+99966XYYYY, X = 1–3).");
+                    !getConnectionsManager().isTestBackend()) {
+                needShowAlert(getString(R.string.DebugTestBackend), "Enable the test server before signing in.");
                 needHideProgress(false);
                 return;
             }
