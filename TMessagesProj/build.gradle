@@ -132,6 +132,8 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
 
+def modTestApi = providers.gradleProperty('modTestApi').map { it == 'true' }.getOrElse(false)
+
 android {
     compileSdk 36
     buildToolsVersion '36.0.0'
@@ -168,6 +170,7 @@ android {
         if (!(customApiId ==~ /[0-9]{1,10}/) || !(customApiHash ==~ /([A-Fa-f0-9]{32})?/)) {
             throw new GradleException('Invalid Telegram API credentials')
         }
+        buildConfigField 'boolean', 'MOD_TEST_API', 'false'
         buildConfigField 'int', 'PROJECT_API_ID', Integer.parseInt(customApiId).toString()
         buildConfigField 'String', 'PROJECT_API_HASH', '"' + customApiHash + '"'
         def modUpdateKey = providers.gradleProperty('modUpdatePublicKey').getOrElse('')
@@ -191,6 +194,12 @@ android {
 
     buildTypes {
         debug {
+            // Telegram's upstream sample credentials are for development testing only.
+            if (modTestApi) {
+                buildConfigField 'boolean', 'MOD_TEST_API', 'true'
+                buildConfigField 'int', 'PROJECT_API_ID', '4'
+                buildConfigField 'String', 'PROJECT_API_HASH', '"014b35b6184100b085b0d0572f9b5103"'
+            }
             jniDebuggable true
             shrinkResources false
             multiDexEnabled true

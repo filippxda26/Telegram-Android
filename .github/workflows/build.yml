@@ -12,6 +12,11 @@ on:
       - 'buildSrc/**'
       - '.gitmodules'
   workflow_dispatch:
+    inputs:
+      test_api:
+        description: 'Use Telegram sample API credentials for Test DC (development only)'
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       ref:
@@ -57,7 +62,7 @@ jobs:
           java -cp "$RUNNER_TEMP/verify-update:$dependencies" UpdateVerifierTest
       - name: Assemble and verify validation APK
         run: |
-          bash ./gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatDebug -PmodValidationAbi=arm64-v8a
+          bash ./gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatDebug -PmodValidationAbi=arm64-v8a -PmodTestApi=${{ inputs.test_api || false }}
           apk=TMessagesProj_AppStandalone/build/outputs/apk/afat/debug/app.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/sloy-badging.txt"
