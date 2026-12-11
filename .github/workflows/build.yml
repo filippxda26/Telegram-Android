@@ -11,6 +11,9 @@ on:
       - '**.properties'
       - 'buildSrc/**'
       - '.gitmodules'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'gradle/wrapper/**'
   workflow_dispatch:
     inputs:
       test_api:
@@ -140,6 +143,12 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           # Avoid uploading a stale APK if Gradle fails.
+          foreach ($file in @('gradlew.bat', 'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $env:GITHUB_WORKSPACE $file) -PathType Leaf)) {
+              throw "Gradle wrapper component missing: $file"
+            }
+          }
+          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
           & .\gradlew.bat --build-cache :TMessagesProj_AppStandalone:assembleAfatDebug -PmodValidationAbi=arm64-v8a "-PmodTestApi=$env:QUIETRA_TEST_API"
           if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }
           $apk = 'TMessagesProj_AppStandalone/build/outputs/apk/afat/debug/app.apk'
