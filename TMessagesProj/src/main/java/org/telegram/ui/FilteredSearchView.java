@@ -1125,6 +1125,18 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
         useFromUserAsAvatar = value;
     }
 
+    private void openFilteredSearchGallery(int index) {
+        if (index < 0 || index >= messages.size()) return;
+        if (LocalMessageFilter.hasActiveChat(getContext(), messages)) {
+            MessageObject selected = messages.get(index);
+            ArrayList<MessageObject> visible = LocalMessageFilter.visibleGallery(getContext(), messages);
+            int visibleIndex = visible.indexOf(selected);
+            if (visibleIndex >= 0) PhotoViewer.getInstance().openPhoto(visible, visibleIndex, 0, 0, 0, provider);
+        } else {
+            PhotoViewer.getInstance().openPhoto(messages, index, 0, 0, 0, provider);
+        }
+    }
+
     private void onItemClick(int index, View view, MessageObject message, int a) {
         if (message == null || LocalMessageFilter.hides(getContext(), message)) {
             return;
@@ -1139,7 +1151,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
         }
         if (currentSearchFilter.filterType == FiltersView.FILTER_TYPE_MEDIA) {
             PhotoViewer.getInstance().setParentActivity(parentFragment);
-            PhotoViewer.getInstance().openPhoto(messages, index, 0, 0, 0, provider);
+            openFilteredSearchGallery(index);
             photoViewerClassGuid = PhotoViewer.getInstance().getClassGuid();
         } else if (currentSearchFilter.filterType == FiltersView.FILTER_TYPE_MUSIC || currentSearchFilter.filterType == FiltersView.FILTER_TYPE_VOICE) {
             if (view instanceof SharedAudioCell) {
@@ -1161,7 +1173,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                             photoViewerClassGuid = PhotoViewer.getInstance().getClassGuid();
                         } else {
                             PhotoViewer.getInstance().setParentActivity(parentFragment);
-                            PhotoViewer.getInstance().openPhoto(messages, index, 0, 0, 0, provider);
+                            openFilteredSearchGallery(index);
                             photoViewerClassGuid = PhotoViewer.getInstance().getClassGuid();
                         }
                         return;
@@ -1696,12 +1708,13 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            return true;
+            return holder.getItemViewType() != VIEW_TYPE_LOCAL_HIDDEN;
         }
 
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            if (viewType == VIEW_TYPE_LOCAL_HIDDEN) return new RecyclerListView.Holder(LocalMessageFilter.hiddenRow(parent.getContext()));
             View view;
             switch (viewType) {
                 case 0:
@@ -1759,7 +1772,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
             if (position >= messages.size()) {
                 return 3;
             }
-            return 0;
+            return LocalMessageFilter.hides(getContext(), messages.get(position)) ? VIEW_TYPE_LOCAL_HIDDEN : 0;
         }
 
         @Override

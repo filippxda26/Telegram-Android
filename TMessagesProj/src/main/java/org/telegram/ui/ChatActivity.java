@@ -479,7 +479,7 @@ public class ChatActivity extends BaseFragment implements
     private ActionBarMenuItem.Item modHiddenMessagesItem;
     private boolean modShowHiddenMessages;
     private final Runnable modRefreshFilter = () -> {
-        if (chatAdapter != null && getContext() != null) chatAdapter.notifyDataSetChanged();
+        if (this.chatAdapter != null && getContext() != null) this.chatAdapter.notifyDataSetChanged();
     };
     private ActionBarMenuItem searchIconItem;
     private ActionBarMenu.LazyItem audioCallIconItem;
@@ -38610,7 +38610,7 @@ public class ChatActivity extends BaseFragment implements
     public class ChatActivityAdapter extends RecyclerAnimationScrollHelper.AnimatableAdapter {
         private static final int TYPE_LOCALLY_FILTERED = 101;
         private boolean canFilter(MessageObject message) {
-            return chatMode == MODE_DEFAULT && currentEncryptedChat == null && getContext() != null
+            return (chatMode == MODE_DEFAULT || chatMode == MODE_SEARCH) && currentEncryptedChat == null && getContext() != null
                     && message != null && message.messageOwner != null;
         }
 

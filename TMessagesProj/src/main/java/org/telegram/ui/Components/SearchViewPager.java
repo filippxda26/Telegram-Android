@@ -1399,7 +1399,9 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             .add(NotificationCenter.dialogDeleted)
             .add(NotificationCenter.dialogsNeedReload)
             .add(NotificationCenter.reloadWebappsHints)
-            .add(NotificationCenter.storiesListUpdated);
+            .add(NotificationCenter.storiesListUpdated)
+            .add(NotificationCenter.localMessageFilterUpdated)
+            .add(NotificationCenter.fileLoaded);
 
         attached = true;
 
@@ -1424,6 +1426,14 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.localMessageFilterUpdated || id == NotificationCenter.fileLoaded) {
+            if (org.telegram.messenger.messagefilter.LocalMessageFilter.settings(getContext(), account).enabled()) {
+                if (dialogsSearchAdapter != null) dialogsSearchAdapter.notifyDataSetChanged();
+                if (hashtagSearchAdapter != null) hashtagSearchAdapter.update(false);
+                if (postsSearchContainer != null) postsSearchContainer.listView.adapter.update(false);
+            }
+            return;
+        }
         if (id == NotificationCenter.channelRecommendationsLoaded) {
             channelsEmptyView.showProgress(MessagesController.getInstance(currentAccount).getChannelRecommendations(0) != null, true);
             channelsSearchAdapter.updateMyChannels();

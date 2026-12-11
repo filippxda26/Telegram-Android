@@ -6,6 +6,7 @@ import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.messagefilter.LocalMessageFilter;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 public class HashtagsSearchAdapter extends UniversalAdapter {
 
     private final int currentAccount;
+    private final Context filterContext;
     private final ArrayList<MessageObject> messages = new ArrayList<>();
     public boolean hasList;
     public StoriesController.SearchStoriesList list;
@@ -26,6 +28,7 @@ public class HashtagsSearchAdapter extends UniversalAdapter {
         super(listView, context, currentAccount, 0, null, resourcesProvider);
         super.fillItems = this::fillItems;
         this.currentAccount = currentAccount;
+        this.filterContext = context.getApplicationContext();
     }
 
     private boolean hadStories;
@@ -36,7 +39,9 @@ public class HashtagsSearchAdapter extends UniversalAdapter {
         }
         hadStories = hasStories;
         for (int i = 0; i < messages.size(); ++i) {
-            items.add(UItem.asSearchMessage(1 + i, messages.get(i)));
+            if (!LocalMessageFilter.hides(filterContext, messages.get(i))) {
+                items.add(UItem.asSearchMessage(1 + i, messages.get(i)));
+            }
         }
         if (loading || !endReached) {
             items.add(UItem.asFlicker(-2, FlickerLoadingView.DIALOG_TYPE));

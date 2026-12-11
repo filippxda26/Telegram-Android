@@ -26,6 +26,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.messagefilter.LocalMessageFilter;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
@@ -454,14 +455,14 @@ public class PostsSearchContainer extends FrameLayout {
                 items.add(UItem.asGraySection(getString(R.string.SearchPostsHeaderNews)));
             }
             for (MessageObject msg : newsMessages) {
-                items.add(UItem.asSearchMessage(msg));
+                if (!LocalMessageFilter.hides(getContext(), msg)) items.add(UItem.asSearchMessage(msg));
             }
         } else {
             if (!messages.isEmpty()) {
                 items.add(UItem.asGraySection(getString(R.string.SearchPostsHeaderFound)));
             }
             for (MessageObject msg : messages) {
-                items.add(UItem.asSearchMessage(msg));
+                if (!LocalMessageFilter.hides(getContext(), msg)) items.add(UItem.asSearchMessage(msg));
             }
         }
         if (
@@ -479,6 +480,7 @@ public class PostsSearchContainer extends FrameLayout {
     private void onItemClick(UItem item, View view, int position, float x, float y) {
         if (item.object instanceof MessageObject) {
             final MessageObject msg = (MessageObject) item.object;
+            if (LocalMessageFilter.hides(getContext(), msg)) return;
             Bundle args = new Bundle();
             if (msg.getDialogId() >= 0) {
                 args.putLong("user_id", msg.getDialogId());

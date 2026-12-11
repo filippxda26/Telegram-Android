@@ -6627,6 +6627,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     public void onResume() {
         scrolling = true;
+        refreshLocalMediaFilter.run();
         if (photoVideoAdapter != null) {
             photoVideoAdapter.notifyDataSetChanged();
         }
@@ -7699,6 +7700,18 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         return true;
     }
 
+    private void openFilteredMediaGallery(ArrayList<MessageObject> source, int index) {
+        if (index < 0 || index >= source.size()) return;
+        MessageObject selected = source.get(index);
+        if (LocalMessageFilter.hasActiveChat(getContext(), source)) {
+            ArrayList<MessageObject> visible = LocalMessageFilter.visibleGallery(getContext(), source);
+            int visibleIndex = visible.indexOf(selected);
+            if (visibleIndex >= 0) PhotoViewer.getInstance().openPhoto(visible, visibleIndex, 0, 0, 0, provider);
+        } else {
+            PhotoViewer.getInstance().openPhoto(source, index, dialog_id, mergeDialogId, topicId, provider);
+        }
+    }
+
     private void onItemClick(int index, View view, MessageObject message, int a, int selectedMode) {
         if (message == null || photoVideoChangeColumnsAnimation || LocalMessageFilter.hides(getContext(), message)) {
             return;
@@ -7758,7 +7771,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 int i = index - sharedMediaData[selectedMode].startOffset;
                 if (i >= 0 && i < sharedMediaData[selectedMode].messages.size()) {
                     PhotoViewer.getInstance().setParentActivity(profileActivity);
-                    PhotoViewer.getInstance().openPhoto(sharedMediaData[selectedMode].messages, i, dialog_id, mergeDialogId, topicId, provider);
+                    openFilteredMediaGallery(sharedMediaData[selectedMode].messages, i);
                 }
             } else if (selectedMode == TAB_VOICE || selectedMode == TAB_AUDIO) {
                 if (view instanceof SharedAudioCell) {
@@ -7772,7 +7785,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     documents.add(message);
                     PhotoViewer.getInstance().openPhoto(documents, 0, 0, 0, 0, provider);
                 } else {
-                    PhotoViewer.getInstance().openPhoto(sharedMediaData[selectedMode].messages, index, dialog_id, mergeDialogId, topicId, provider);
+                    openFilteredMediaGallery(sharedMediaData[selectedMode].messages, index);
                 }
             } else if (selectedMode == TAB_FILES) {
                 if (view instanceof SharedDocumentCell) {
@@ -7787,7 +7800,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                 documents.add(message);
                                 PhotoViewer.getInstance().openPhoto(documents, 0, 0, 0, 0, provider);
                             } else {
-                                PhotoViewer.getInstance().openPhoto(sharedMediaData[selectedMode].messages, index, dialog_id, mergeDialogId, topicId, provider);
+                                openFilteredMediaGallery(sharedMediaData[selectedMode].messages, index);
                             }
                             return;
                         }

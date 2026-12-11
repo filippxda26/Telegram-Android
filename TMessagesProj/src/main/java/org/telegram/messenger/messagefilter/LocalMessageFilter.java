@@ -97,6 +97,28 @@ public final class LocalMessageFilter {
         return filter.hides(message.getDialogId(), message.getId(), message.messageOwner.date, text);
     }
 
+    public static boolean activeFor(Context context, MessageObject message) {
+        if (context == null || message == null) return false;
+        FilterSettings filter = settings(context, message.currentAccount);
+        return filter.enabled() && filter.chatSelected(message.getDialogId());
+    }
+
+    /** Snapshot of the locally visible gallery; do not reload unfiltered pages into it. */
+    public static java.util.ArrayList<MessageObject> visibleGallery(Context context, List<MessageObject> source) {
+        java.util.ArrayList<MessageObject> result = new java.util.ArrayList<>();
+        for (MessageObject message : source) {
+            if (!hides(context, message)) result.add(message);
+        }
+        return result;
+    }
+
+    public static boolean hasActiveChat(Context context, List<MessageObject> source) {
+        for (MessageObject message : source) {
+            if (activeFor(context, message)) return true;
+        }
+        return false;
+    }
+
     public static android.view.View hiddenRow(Context context) {
         android.view.View view = new android.view.View(context);
         view.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(
