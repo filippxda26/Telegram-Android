@@ -85,7 +85,10 @@ Quietra.bat
 Установщик использует только C:\ProgramData\Quietra: android-sdk (platform 36,
 build-tools 36.0.0, NDK 27.2.12479018 и 28.2.13676358, CMake 3.22.1), jdk-21,
 gradle-cache и runner. Повторный запуск проверяет уже установленные компоненты
-и не заменяет зарегистрированный runner. Для установки только SDK/JDK
+и не заменяет зарегистрированный runner. Для установки пакетов используется
+Command-line Tools 22.0 с отдельным JDK, без новой оболочки Android CLI.
+Существующие cmdline-tools/latest и загруженные компоненты сохраняются.
+Для установки только SDK/JDK
 используйте Quietra.bat -SdkOnly. Git for Windows должен быть установлен.
 Если gh не авторизован, установщик запросит токен регистрации именно
 filippxda26/Telegram-Android через Settings > Actions > Runners > New self-hosted runner.

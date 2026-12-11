@@ -97,25 +97,22 @@ $env:Path = "$Jdk\bin;$Sdk\platform-tools;$env:Path"
 Write-Host '=== Android SDK / NDK / CMake ==='
 $cmdRoot = Join-Path $Sdk 'cmdline-tools'
 New-Item -ItemType Directory -Force -Path $cmdRoot | Out-Null
-$cmdLatest = Join-Path $cmdRoot 'latest'
-$sdkManager = Join-Path $cmdLatest 'bin\sdkmanager.bat'
+# Command-line tools 23+ redirect sdkmanager to Android CLI with a separate
+# bundled JRE. Keep the last pre-migration version in its own directory.
+$cmdVersion = '22.0'
+$cmdDir = Join-Path $cmdRoot $cmdVersion
+$sdkManager = Join-Path $cmdDir 'bin\sdkmanager.bat'
 if (-not (Test-Path -LiteralPath $sdkManager -PathType Leaf)) {
-    [xml]$repoXml = (Invoke-WebRequest -UseBasicParsing -Uri 'https://dl.google.com/android/repository/repository2-1.xml').Content
-    $packages = @($repoXml.SelectNodes("//*[local-name()='remotePackage' and @path='cmdline-tools;latest']"))
-    $windowsArchive = $null
-    foreach ($package in $packages) {
-        $windowsArchive = $package.SelectSingleNode("./*[local-name()='archives']/*[local-name()='archive'][*[local-name()='host-os']='windows']/*[local-name()='complete']")
-        if ($null -ne $windowsArchive) { break }
-    }
-    if ($null -eq $windowsArchive) { throw 'Official Windows command-line tools archive not found.' }
-    $archiveName = $windowsArchive.SelectSingleNode("./*[local-name()='url']").InnerText
-    if ($archiveName -notmatch '^commandlinetools-win-[0-9]+_latest\.zip$') { throw 'Unexpected SDK archive name.' }
-    $checksum = $windowsArchive.SelectSingleNode("./*[local-name()='checksum']")
-    $algorithm = if ($checksum.InnerText.Length -eq 40) { 'SHA1' } else { 'SHA256' }
+    $archiveName = 'commandlinetools-win-15859902_latest.zip'
     $archive = Join-Path $Download $archiveName
-    Get-VerifiedArchive -Url "https://dl.google.com/android/repository/$archiveName" -Path $archive -Hash $checksum.InnerText -Algorithm $algorithm
-    Expand-VerifiedDirectory -Archive $archive -Destination $cmdLatest -SingleRoot
+    # Google's repository2-1.xml publishes this checksum for Windows 22.0.
+    Get-VerifiedArchive -Url "https://dl.google.com/android/repository/$archiveName" -Path $archive -Hash 'b9862337a13e2809a5159dc3a08d058091bd59f6' -Algorithm SHA1
+    Expand-VerifiedDirectory -Archive $archive -Destination $cmdDir -SingleRoot
 }
+# The previously downloaded latest directory and CLI bundle are left untouched.
+# This version uses Quietra's JAVA_HOME rather than the Android CLI bundle.
+Write-Host "Using Android Command-line Tools $cmdVersion"
+Invoke-Native $sdkManager @("--sdk_root=$Sdk", '--version')
 $required = [ordered]@{
     'platform-tools' = 'platform-tools\adb.exe'
     'platforms;android-36' = 'platforms\android-36\android.jar'
